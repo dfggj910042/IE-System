@@ -208,6 +208,11 @@ textarea{
   font-size:10px; color:var(--text-dim); border:1px dashed var(--border-soft); border-radius:5px;
   height:22px; flex:0 0 22px; display:flex; align-items:center; justify-content:center; font-style:italic;
 }
+.slot-select{
+  width:100%; height:22px; flex:0 0 22px; font-size:9.5px; border:1px dashed var(--border-soft); border-radius:5px;
+  background:var(--panel-2); color:var(--text-dim); padding:0 3px;
+}
+.slot-select:focus{outline:2px solid var(--accent); outline-offset:1px;}
 .drag-ghost{
   position:fixed; pointer-events:none; z-index:9999; opacity:0.9;
   box-shadow:0 6px 18px rgba(20,30,50,0.2); border-radius:6px;
@@ -301,12 +306,21 @@ textarea{
   .canvas-head{padding:12px; gap:10px;}
   .canvas-head .grp-code{font-size:17px;}
 
-  .floor-block{flex-direction:column; gap:12px;}
-  .main-section{min-width:0; width:100%;}
-  .offline-section{min-width:0; width:100%;}
-
-  .row-remove{width:32px; font-size:16px;}
-  .cell{min-height:58px;}
+  /* Keep L / R / offline side-by-side (not stacked) so cross-column drag targets stay
+     on screen without needing to scroll far — scroll horizontally instead if needed. */
+  .floor-block{
+    flex-wrap:nowrap; flex-direction:row; gap:8px;
+    overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:8px;
+  }
+  .main-section{min-width:112px; flex:0 0 auto; padding:8px;}
+  .offline-section{min-width:98px; flex:0 0 auto; padding:8px;}
+  .zone-label{font-size:9px; line-height:1.3;}
+  .pos-row{gap:4px;}
+  .row-remove{width:26px; font-size:15px;}
+  .cell{min-height:50px; padding:4px 5px; gap:2px;}
+  .cell-top{font-size:8px;}
+  .cell-station, .cell-slot-empty{height:18px; font-size:9.5px;}
+  .add-row-btn{font-size:10px; padding:4px 7px;}
   .mini-x{font-size:16px; padding:4px 6px;}
 
   .modal-box{padding:16px; width:94vw;}
@@ -333,6 +347,7 @@ textarea{
   </div>
   <div class="toolbar">
     <span class="sync-status" id="syncStatus"><span class="dot"></span><span class="txt">連線中...</span></span>
+    <button class="btn" id="saveNowBtn" data-i18n="btnSaveNow">立即儲存</button>
     <div class="view-switch">
       <button class="view-tab active" id="viewTabEditor" data-view="editor" data-i18n="viewEditorTab">編排</button>
       <button class="view-tab" id="viewTabOverview" data-view="overview" data-i18n="viewOverviewTab">總覽</button>
@@ -479,7 +494,11 @@ const translations = {
     goToEdit: '前往編輯此工位',
     syncConnecting: '連線中...',
     syncOk: '已同步',
-    syncErr: '離線（未儲存）'
+    syncErr: '離線（未儲存）',
+    btnSaveNow: '立即儲存',
+    toastSaveOk: '已成功儲存到雲端',
+    toastSaveErrPrefix: '儲存失敗：',
+    toastSaveNotConfigured: '尚未連接雲端資料庫（Firebase 未載入）'
   },
   vi: {
     appTitleSuffix: 'Công cụ sắp xếp trực tiếp',
@@ -562,7 +581,11 @@ const translations = {
     goToEdit: 'Đi đến chỉnh sửa vị trí này',
     syncConnecting: 'Đang kết nối...',
     syncOk: 'Đã đồng bộ',
-    syncErr: 'Ngoại tuyến (chưa lưu)'
+    syncErr: 'Ngoại tuyến (chưa lưu)',
+    btnSaveNow: 'Lưu ngay',
+    toastSaveOk: 'Đã lưu lên đám mây thành công',
+    toastSaveErrPrefix: 'Lưu thất bại: ',
+    toastSaveNotConfigured: 'Chưa kết nối cơ sở dữ liệu đám mây (Firebase chưa tải được)'
   }
 };
 function t(key, vars){
@@ -677,7 +700,16 @@ function slotHTML(cellObj, idx, locStr){
         <button class="mini-x" data-clear="station" data-loc="${locStr}" data-idx="${idx}" title="${t('removeStationTitle')}">×</button>
       </div>`;
   }
-  return `<div class="cell-slot-empty">${idx===0 ? t('slotEmptyFirst') : t('slotEmptySecond')}</div>`;
+  if(idx === cellObj.stations.length){
+    const g = activeGroup();
+    const options = g.stations.map(s=>`<option value="${escapeAttr(s.name)}">${escapeHtml(s.name)}</option>`).join('');
+    return `
+      <select class="slot-select" data-loc="${locStr}">
+        <option value="">${idx===0 ? t('slotEmptyFirst') : t('slotEmptySecond')}</option>
+        ${options}
+      </select>`;
+  }
+  return `<div class="cell-slot-empty">${t('slotEmptySecond')}</div>`;
 }
 
 function cellHTML(loc, cellObj, label){
@@ -836,6 +868,7 @@ function parseStations(){
   });
   ta.value = '';
   renderStationPool();
+  renderFloor();
   scheduleSave();
   toast(added > 0 ? t('toastAddedStations', {code:g.code, n:added}) : t('toastNoValidStations'));
 }
@@ -848,6 +881,7 @@ function addSingleStation(){
   g.stations.push({id:genId(), name, type:'main'});
   input.value = '';
   renderStationPool();
+  renderFloor();
   scheduleSave();
 }
 
@@ -882,12 +916,14 @@ function handleAction(action, ds){
     case 'clear-pool':
       activeGroup().stations = [];
       renderStationPool();
+      renderFloor();
       scheduleSave();
       break;
     case 'remove-station-pool': {
       const g = activeGroup();
       g.stations = g.stations.filter(s=>s.id!==ds.id);
       renderStationPool();
+      renderFloor();
       scheduleSave();
       break;
     }
@@ -985,6 +1021,7 @@ function openImportModal(){
 /* ---------- Global event delegation ---------- */
 document.addEventListener('click', (e)=>{
   if(suppressClick){ suppressClick = false; return; }
+  if(e.target.tagName === 'SELECT') return;
   if(e.target.id === 'modalBackdrop'){ closeModal(); return; }
 
   const clearBtn = e.target.closest('[data-clear]');
@@ -1038,6 +1075,20 @@ document.addEventListener('input', (e)=>{
   }
 });
 
+document.addEventListener('change', (e)=>{
+  if(e.target.classList.contains('slot-select')){
+    const name = e.target.value;
+    if(!name) return;
+    const loc = JSON.parse(e.target.dataset.loc);
+    const cellObj = getCell(loc);
+    if(cellObj.stations.length >= MAX_PER_CELL){ toast(t('toastMaxReached')); renderFloor(); return; }
+    if(cellObj.stations.includes(name)){ toast(t('toastDuplicate')); renderFloor(); return; }
+    cellObj.stations.push(name);
+    renderFloor();
+    scheduleSave();
+  }
+});
+
 /* ---------- Pointer-based drag & drop (works with mouse, touch, and pen) ---------- */
 function performDrop(payload, loc){
   const cellObj = getCell(loc);
@@ -1062,7 +1113,7 @@ let suppressClick = false;
 const DRAG_THRESHOLD = 6;
 
 document.addEventListener('pointerdown', (e)=>{
-  if(e.target.closest('button, input, textarea')) return;
+  if(e.target.closest('button, input, textarea, select')) return;
 
   const stationInCellEl = e.target.closest('[data-kind="station-in-cell"]');
   if(stationInCellEl){
@@ -1091,8 +1142,11 @@ document.addEventListener('pointerdown', (e)=>{
   }
 });
 
+let lastClientX = 0, lastClientY = 0;
+
 document.addEventListener('pointermove', (e)=>{
   if(!dragState) return;
+  lastClientX = e.clientX; lastClientY = e.clientY;
   const dx = e.clientX - dragState.startX, dy = e.clientY - dragState.startY;
   if(!dragState.dragging){
     if(Math.hypot(dx,dy) < DRAG_THRESHOLD) return;
@@ -1109,13 +1163,20 @@ document.addEventListener('pointermove', (e)=>{
     dragState.offsetY = dragState.startY - rect.top;
     dragState.sourceEl.classList.add('dragging-source');
   }
+  updateDragTargeting(e.clientX, e.clientY);
+  maybeAutoScroll(e.clientY);
+  e.preventDefault();
+});
+
+function updateDragTargeting(clientX, clientY){
+  if(!dragState || !dragState.dragging) return;
   if(dragState.ghostEl){
-    dragState.ghostEl.style.left = (e.clientX - dragState.offsetX) + 'px';
-    dragState.ghostEl.style.top = (e.clientY - dragState.offsetY) + 'px';
+    dragState.ghostEl.style.left = (clientX - dragState.offsetX) + 'px';
+    dragState.ghostEl.style.top = (clientY - dragState.offsetY) + 'px';
+    dragState.ghostEl.style.display = 'none';
   }
-  dragState.ghostEl.style.display = 'none';
-  const under = document.elementFromPoint(e.clientX, e.clientY);
-  dragState.ghostEl.style.display = '';
+  const under = document.elementFromPoint(clientX, clientY);
+  if(dragState.ghostEl) dragState.ghostEl.style.display = '';
   const isPositionDrag = dragState.payload.kind === 'position';
 
   if(isPositionDrag){
@@ -1126,7 +1187,7 @@ document.addEventListener('pointermove', (e)=>{
       if(isOwnSlot){
         target.classList.remove('insert-before','insert-after');
       } else {
-        const before = isPointerInUpperHalf(target, e.clientY);
+        const before = isPointerInUpperHalf(target, clientY);
         target.classList.toggle('insert-before', before);
         target.classList.toggle('insert-after', !before);
       }
@@ -1136,8 +1197,31 @@ document.addEventListener('pointermove', (e)=>{
     document.querySelectorAll('.cell.drag-over').forEach(c=>{ if(c!==target) c.classList.remove('drag-over'); });
     if(target) target.classList.add('drag-over');
   }
-  e.preventDefault();
-});
+}
+
+/* Auto-scroll the page while dragging near the top/bottom edge of the screen,
+   so positions further up/down a column can be reached without releasing the drag. */
+let autoScrollDir = 0;
+let autoScrollInterval = null;
+function maybeAutoScroll(clientY){
+  const threshold = 70;
+  let dir = 0;
+  if(clientY < threshold) dir = -1;
+  else if(clientY > window.innerHeight - threshold) dir = 1;
+  if(dir === autoScrollDir) return;
+  autoScrollDir = dir;
+  if(autoScrollInterval){ clearInterval(autoScrollInterval); autoScrollInterval = null; }
+  if(dir !== 0){
+    autoScrollInterval = setInterval(()=>{
+      window.scrollBy(0, dir*14);
+      updateDragTargeting(lastClientX, lastClientY);
+    }, 16);
+  }
+}
+function stopAutoScroll(){
+  if(autoScrollInterval){ clearInterval(autoScrollInterval); autoScrollInterval = null; }
+  autoScrollDir = 0;
+}
 
 function isPointerInUpperHalf(el, clientY){
   const rect = el.getBoundingClientRect();
@@ -1155,6 +1239,7 @@ function movePosition(fromCol, fromIdx, toCol, toIdx){
 
 function endDrag(e){
   if(!dragState) return;
+  stopAutoScroll();
   const wasDragging = dragState.dragging;
   if(dragState.ghostEl) dragState.ghostEl.remove();
   if(dragState.sourceEl) dragState.sourceEl.classList.remove('dragging-source');
@@ -1255,10 +1340,32 @@ function scheduleSave(){
   clearTimeout(saveTimer);
   saveTimer = setTimeout(()=>{
     window.__fbSave(state.groups)
-      .then(()=>{ syncState='ok'; updateSyncStatusUI(); })
-      .catch(()=>{ syncState='err'; updateSyncStatusUI(); });
+      .then(()=>{ syncState='ok'; updateSyncStatusUI(); toast(t('toastSaveOk')); })
+      .catch((err)=>{ syncState='err'; updateSyncStatusUI(); toast(t('toastSaveErrPrefix') + (err && err.message ? err.message : String(err))); });
   }, 400);
 }
+
+function saveNow(){
+  if(!window.__fbSave){
+    toast(t('toastSaveNotConfigured'));
+    syncState = 'err';
+    updateSyncStatusUI();
+    return;
+  }
+  clearTimeout(saveTimer);
+  window.__fbSave(state.groups)
+    .then(()=>{
+      syncState = 'ok';
+      updateSyncStatusUI();
+      toast(t('toastSaveOk'));
+    })
+    .catch((err)=>{
+      syncState = 'err';
+      updateSyncStatusUI();
+      toast(t('toastSaveErrPrefix') + (err && err.message ? err.message : String(err)));
+    });
+}
+document.getElementById('saveNowBtn').addEventListener('click', saveNow);
 
 let fbGotFirstSnapshot = false;
 window.__fbOnSnapshot = function(data){
@@ -1272,10 +1379,10 @@ window.__fbOnSnapshot = function(data){
     renderCanvasHead();
     renderFloor();
     if(currentView === 'overview') renderOverviewView();
-  } else if(!fbGotFirstSnapshot){
-    // No shared data yet — seed Firestore with our current default state
-    if(window.__fbSave) window.__fbSave(state.groups);
   }
+  // If there's no remote document yet (or it looks empty), do NOT auto-write anything —
+  // that risked overwriting real saved data with a blank default on a slow/transient read.
+  // The document will be created naturally the first time a local edit calls scheduleSave().
   fbGotFirstSnapshot = true;
   syncState = 'ok';
   updateSyncStatusUI();
