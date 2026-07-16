@@ -1822,9 +1822,16 @@ function scheduleSave(){
 }
 
 let fbGotFirstSnapshot = false;
+function mergeGroupsWithDefaults(remoteGroups){
+  const byCode = new Map(remoteGroups.map(g=>[g.code, g]));
+  return GROUP_CODES.map(code => byCode.get(code) || makeGroup(code));
+}
+
 window.__fbOnSnapshot = function(data){
   if(data && Array.isArray(data.groups) && data.groups.length){
-    state.groups = data.groups;
+    const merged = mergeGroupsWithDefaults(data.groups);
+    const gainedNewGroups = merged.length !== data.groups.length;
+    state.groups = merged;
     state.templates = Array.isArray(data.templates) ? data.templates : [];
     if(!state.groups.find(g=>g.code===state.activeCode)){
       state.activeCode = state.groups[0].code;
@@ -1837,6 +1844,7 @@ window.__fbOnSnapshot = function(data){
     renderFloor();
     renderTemplateSelect();
     if(currentView === 'overview') renderOverviewView();
+    if(gainedNewGroups) scheduleSave();
   }
   fbGotFirstSnapshot = true;
   syncState = 'ok';
