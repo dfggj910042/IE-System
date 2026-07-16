@@ -32,7 +32,6 @@ input{font-family:inherit;}
 ::selection{background:var(--accent); color:var(--accent-text);}
 .mono{font-family:'IBM Plex Mono',monospace;}
 
-/* Topbar */
 .topbar{
   padding:16px 24px 12px;
   border-bottom:1px solid var(--border);
@@ -71,7 +70,6 @@ input{font-family:inherit;}
 
 .sidebar-toggle{ display:none; }
 
-/* Group tabs */
 .tabs-bar{
   display:flex; gap:6px; overflow-x:auto; padding:10px 24px; background:var(--panel);
   border-bottom:1px solid var(--border); -webkit-overflow-scrolling:touch;
@@ -89,7 +87,17 @@ input{font-family:inherit;}
 .tab.active{background:var(--accent); border-color:var(--accent);}
 .tab.active .code, .tab.active .sty{color:var(--accent-text);}
 
-/* Layout grid */
+.category-tabs{
+  display:flex; gap:8px; padding:10px 24px 0; background:var(--panel);
+}
+.cat-tab{
+  border:1px solid var(--border); background:var(--panel-2); color:var(--text);
+  border-radius:8px 8px 0 0; padding:8px 20px; font-size:14px; font-weight:700;
+  font-family:'IBM Plex Mono',monospace; border-bottom:none; transition:background .12s, color .12s;
+}
+.cat-tab:hover{border-color:var(--accent);}
+.cat-tab.active{background:var(--accent); color:var(--accent-text); border-color:var(--accent);}
+
 .layout{ display:grid; grid-template-columns: 280px 1fr; gap:0; min-height: calc(100vh - 150px); }
 .sidebar{
   border-right:1px solid var(--border); padding:16px; overflow-y:auto; max-height: calc(100vh - 150px);
@@ -147,7 +155,6 @@ textarea{
 
 .empty-note{font-size:11.5px; color:var(--text-dim); text-align:center; padding:10px 4px; font-style:italic;}
 
-/* Canvas header */
 .canvas-head{
   display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:16px;
   background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px;
@@ -161,7 +168,6 @@ textarea{
   border:1px solid var(--border); background:var(--panel-2); border-radius:8px; padding:8px 10px; font-size:14px; color:var(--text);
 }
 
-/* Floor block: three independent, freely reorderable columns (L / R / offline) */
 .floor-block{ display:flex; gap:18px; align-items:flex-start; flex-wrap:wrap; }
 .main-section, .offline-section{
   background:var(--panel); border:1px solid var(--border); border-radius:12px;
@@ -235,7 +241,6 @@ textarea{
 }
 .add-row-btn:hover{border-color:var(--accent); color:var(--accent);}
 
-/* Toast */
 #toast{
   position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(20px); opacity:0;
   background:var(--text); color:#fff; padding:10px 18px; border-radius:8px;
@@ -243,7 +248,6 @@ textarea{
 }
 #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
 
-/* Modal */
 .modal-backdrop{
   position:fixed; inset:0; background:rgba(20,30,45,0.35); display:none; align-items:center; justify-content:center; z-index:100;
 }
@@ -259,7 +263,6 @@ textarea{
 .modal-box p{margin:0; font-size:13px; color:var(--text-dim); line-height:1.6;}
 .modal-actions{display:flex; justify-content:flex-end; gap:8px;}
 
-/* Overview view */
 #overviewView{padding:16px 24px 32px;}
 .legend{display:flex; gap:16px; align-items:center; margin:0 0 14px; font-size:12px; color:var(--text-dim); flex-wrap:wrap;}
 .legend .sw{display:inline-flex; align-items:center; gap:6px;}
@@ -356,7 +359,7 @@ textarea{
 <header class="topbar">
   <div>
     <h1>LAYOUT<span class="accent">·</span><span data-i18n="appTitleSuffix">即時編排工具</span></h1>
-    <p class="sub" data-i18n="appSubtitle">每個組別（C17–C33）代表一條獨立的產線 LAYOUT：主工段分為 L（左）、R（右）兩欄，各自依序向上編號；右側再獨立一欄線外工段。直接拖曳整個工位框可移到任何一欄的任何順序，整欄編號會自動調整。每個工位最多可放置 2 個工段。左側工段名稱僅針對「目前組別」輸入。</p>
+    
   </div>
   <div class="toolbar">
     <span class="sync-status" id="syncStatus"><span class="dot"></span><span class="txt">連線中...</span></span>
@@ -372,13 +375,13 @@ textarea{
 <div id="editorView">
   <button class="btn sidebar-toggle" id="sidebarToggleBtn">☰ 工段清單</button>
 
+  <nav class="category-tabs" id="categoryTabsBar"></nav>
   <nav class="tabs-bar" id="tabsBar"></nav>
 
   <div class="layout">
     <aside class="sidebar">
       <div class="panel">
         <h2><span data-i18n="stationPanelTitle">工段名稱</span> <span class="n" id="sidebarGroupCode">C17</span></h2>
-        <p class="hint" data-i18n="stationPanelHint">僅列出「目前組別」的工段。貼上工段表（一行一筆；可用 Tab 分隔第二欄標示「線外」，未標示則為主工段），或用逗號一次貼多筆。</p>
         <textarea id="stationInput" data-i18n-placeholder="stationTextareaPlaceholder" placeholder="車縫1&#10;車縫2&#9;線外&#10;打線,鎖釦,尾部檢查"></textarea>
         <div class="row-inline">
           <button class="btn primary" data-action="parse-stations" data-i18n="btnParseStations" style="flex:1;">解析並產生工段</button>
@@ -390,6 +393,20 @@ textarea{
         </div>
         <div class="chip-list" id="stationPoolList"></div>
       </div>
+
+      <div class="panel">
+        <h2 data-i18n="templatePanelTitle">款式範本庫</h2>
+        <div class="row-inline">
+          <select id="templateSelect" style="flex:1;"></select>
+        </div>
+        <div class="row-inline">
+          <input type="text" id="newTemplateNameInput" data-i18n-placeholder="templateNamePlaceholder" placeholder="輸入款式名稱另存為範本...">
+          <button class="btn" id="saveTemplateBtn" data-i18n="btnSaveTemplate">另存為範本</button>
+        </div>
+        <div id="templateDeleteRow" class="row-inline" style="display:none;">
+          <button class="btn danger-outline" id="deleteTemplateBtn" style="flex:1;" data-i18n="btnDeleteTemplate">刪除選取的範本</button>
+        </div>
+      </div>
     </aside>
 
     <main class="canvas-wrap">
@@ -400,8 +417,8 @@ textarea{
         </div>
         <div class="style-field">
           <label for="styleMainInput" data-i18n="styleFieldLabel">生產款式</label>
-          <input type="text" id="styleMainInput" class="style-main-input" data-i18n-placeholder="styleInputPlaceholder" placeholder="輸入此組別目前生產的款式...">
-        </div>
+          <input type="text" id="styleMainInput" class="style-main-input" list="styleTemplateList" data-i18n-placeholder="styleInputPlaceholder" placeholder="輸入此組別目前生產的款式...">
+          <datalist id="styleTemplateList"></datalist>        </div>
         <button class="btn primary" id="exportExcelBtn" data-i18n="btnExportExcel">匯出 Excel</button>
       </div>
       <div class="floor-block" id="floorBlock"></div>
@@ -410,6 +427,7 @@ textarea{
 </div>
 
 <div id="overviewView" style="display:none;">
+  <nav class="category-tabs" id="overviewCategoryTabsBar"></nav>
   <div class="legend" id="legendBar"></div>
   <div class="overview-grid" id="overviewGrid"></div>
 </div>
@@ -422,7 +440,6 @@ textarea{
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
-/* ---------- i18n ---------- */
 let currentLang = 'zh';
 const translations = {
   zh: {
@@ -528,6 +545,22 @@ const translations = {
     videoRecordedTitle: '已拍攝完成（點擊查看/重新錄）',
     videoRecordedStatus: '✓ 這個工段已完成拍攝。',
     videoMarkUndoneBtn: '標記為未完成',
+    templatePanelTitle: '款式範本庫',
+    templatePanelHint: '把某個款式的工段清單存成範本，之後任何組別都能直接套用，不用再重新貼一次。',
+    templateSelectPlaceholder: '-- 選擇範本套用 --',
+    btnApplyTemplate: '套用',
+    templateNamePlaceholder: '輸入款式名稱另存為範本...',
+    btnSaveTemplate: '另存為範本',
+    btnDeleteTemplate: '刪除選取的範本',
+    toastTemplateNeedName: '請先輸入款式名稱',
+    toastTemplateNeedStations: '目前組別還沒有工段可以存成範本',
+    toastTemplateSaved: '已將「{name}」存為範本',
+    toastTemplateOverwritten: '已更新「{name}」範本內容',
+    toastTemplateApplied: '已套用「{name}」範本',
+    toastTemplateNeedSelect: '請先選擇一個範本',
+    toastTemplateDeleted: '已刪除範本',
+    confirmApplyTemplateMessage: '套用範本會覆蓋「{code}」目前的工段清單與生產款式，確定要套用嗎？',
+    confirmDeleteTemplateMessage: '確定要刪除「{name}」這個範本嗎？此動作無法復原。',
     videoDownloadOk: '已開始下載，請至「下載項目」或相簿查看',
     btnExportExcel: '匯出 Excel',
     excelSheetName: '工段表',
@@ -646,6 +679,22 @@ const translations = {
     videoRecordedTitle: 'Đã quay xong (nhấn để xem/quay lại)',
     videoRecordedStatus: '✓ Công đoạn này đã quay xong.',
     videoMarkUndoneBtn: 'Đánh dấu chưa xong',
+    templatePanelTitle: 'Thư viện mẫu mã hàng',
+    templatePanelHint: 'Lưu danh sách công đoạn của một mã hàng thành mẫu, sau này tổ nào cũng có thể áp dụng ngay mà không cần dán lại.',
+    templateSelectPlaceholder: '-- Chọn mẫu để áp dụng --',
+    btnApplyTemplate: 'Áp dụng',
+    templateNamePlaceholder: 'Nhập tên mã hàng để lưu thành mẫu...',
+    btnSaveTemplate: 'Lưu thành mẫu',
+    btnDeleteTemplate: 'Xoá mẫu đã chọn',
+    toastTemplateNeedName: 'Vui lòng nhập tên mã hàng trước',
+    toastTemplateNeedStations: 'Tổ hiện tại chưa có công đoạn nào để lưu thành mẫu',
+    toastTemplateSaved: 'Đã lưu "{name}" thành mẫu',
+    toastTemplateOverwritten: 'Đã cập nhật nội dung mẫu "{name}"',
+    toastTemplateApplied: 'Đã áp dụng mẫu "{name}"',
+    toastTemplateNeedSelect: 'Vui lòng chọn một mẫu trước',
+    toastTemplateDeleted: 'Đã xoá mẫu',
+    confirmApplyTemplateMessage: 'Áp dụng mẫu sẽ ghi đè danh sách công đoạn và mã hàng hiện tại của "{code}", bạn có chắc chắn không?',
+    confirmDeleteTemplateMessage: 'Bạn có chắc muốn xoá mẫu "{name}" không? Thao tác này không thể hoàn tác.',
     videoDownloadOk: 'Đã bắt đầu tải xuống, vui lòng kiểm tra mục Tải xuống hoặc thư viện ảnh',
     btnExportExcel: 'Xuất Excel',
     excelSheetName: 'Bảng công đoạn',
@@ -672,8 +721,20 @@ function applyI18n(){
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{ el.placeholder = t(el.dataset.i18nPlaceholder); });
 }
 
-/* ---------- Constants & State ---------- */
-const GROUP_CODES = Array.from({length:17}, (_,i)=>'C'+(17+i));
+const GROUP_CODES = [
+  ...Array.from({length:16}, (_,i)=>'B'+String(i+1).padStart(2,'0')),
+  'B41','B42',
+  ...Array.from({length:17}, (_,i)=>'C'+(17+i))
+];
+function categoryOf(code){
+  const m = String(code).match(/^[A-Za-z]+/);
+  return m ? m[0] : String(code);
+}
+function getCategories(){
+  const seen = [];
+  GROUP_CODES.forEach(c=>{ const cat = categoryOf(c); if(!seen.includes(cat)) seen.push(cat); });
+  return seen;
+}
 let idCounter = 1;
 function genId(){ return 'id'+(idCounter++); }
 
@@ -692,18 +753,19 @@ function makeGroup(code){
 
 let state = {
   groups: GROUP_CODES.map(makeGroup),
-  activeCode: 'C17'
+  activeCode: 'C17',
+  templates: []
 };
 
 function activeGroup(){ return state.groups.find(g=>g.code===state.activeCode); }
-let selectedLoc = null; // {col:'L'|'R'|'OFF', idx}
+let selectedLoc = null;
+let activeCategory = categoryOf(state.activeCode);
 
-/* ---------- Helpers ---------- */
 function escapeHtml(str){ return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function escapeAttr(str){ return String(str).replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
 function groupColor(code){
   const idx = GROUP_CODES.indexOf(code);
-  const hue = Math.round(idx * (360/17));
+  const hue = Math.round(idx * (360/GROUP_CODES.length));
   return `hsl(${hue} 60% 50%)`;
 }
 function sameLoc(a,b){ return a && b && a.col===b.col && a.idx===b.idx; }
@@ -724,10 +786,20 @@ function toast(msg){
 }
 function pad(n){ return String(n).padStart(2,'0'); }
 
-/* ---------- Render: group tabs ---------- */
+function renderCategoryTabs(){
+  const cats = getCategories();
+  const html = cats.map(cat=>`
+    <button class="cat-tab ${cat===activeCategory?'active':''}" data-action="select-category" data-cat="${cat}">${escapeHtml(cat)}</button>
+  `).join('');
+  const bar1 = document.getElementById('categoryTabsBar');
+  const bar2 = document.getElementById('overviewCategoryTabsBar');
+  if(bar1) bar1.innerHTML = html;
+  if(bar2) bar2.innerHTML = html;
+}
+
 function renderTabs(){
   const bar = document.getElementById('tabsBar');
-  bar.innerHTML = state.groups.map(g=>`
+  bar.innerHTML = state.groups.filter(g=>categoryOf(g.code)===activeCategory).map(g=>`
     <button class="tab ${g.code===state.activeCode?'active':''}" data-action="select-group" data-code="${g.code}">
       <span class="dot-row"><span class="dot" style="background:${groupColor(g.code)}"></span><span class="code">${g.code}</span></span>
       <span class="sty">${g.style ? escapeHtml(g.style) : t('unsetStyle')}</span>
@@ -735,7 +807,6 @@ function renderTabs(){
   `).join('');
 }
 
-/* ---------- Render: station pool (active group only) ---------- */
 function renderStationPool(){
   const g = activeGroup();
   document.getElementById('sidebarGroupCode').textContent = g.code;
@@ -755,7 +826,73 @@ function renderStationPool(){
   `).join('');
 }
 
-/* ---------- Render: canvas header (only on group switch) ---------- */
+function renderTemplateSelect(){
+  const sel = document.getElementById('templateSelect');
+  const prevValue = sel.value;
+  sel.innerHTML = `<option value="">${t('templateSelectPlaceholder')}</option>` +
+    state.templates.map(tpl=>`<option value="${tpl.id}">${escapeHtml(tpl.name)} (${tpl.stations.length})</option>`).join('');
+  if(state.templates.find(tpl=>tpl.id===prevValue)) sel.value = prevValue;
+  document.getElementById('templateDeleteRow').style.display = sel.value ? '' : 'none';
+
+  const datalist = document.getElementById('styleTemplateList');
+  if(datalist){
+    datalist.innerHTML = state.templates.map(tpl=>`<option value="${escapeAttr(tpl.name)}"></option>`).join('');
+  }
+}
+
+function saveCurrentAsTemplate(){
+  const g = activeGroup();
+  const input = document.getElementById('newTemplateNameInput');
+  const name = input.value.trim() || g.style.trim();
+  if(!name){ toast(t('toastTemplateNeedName')); return; }
+  if(g.stations.length === 0){ toast(t('toastTemplateNeedStations')); return; }
+
+  const stationsCopy = g.stations.map(s=>({name:s.name, type:s.type, machine:s.machine||'', no: (s.no===undefined?null:s.no)}));
+  const existing = state.templates.find(tpl=>tpl.name===name);
+  if(existing){
+    existing.stations = stationsCopy;
+    toast(t('toastTemplateOverwritten', {name}));
+  } else {
+    state.templates.push({id:genId(), name, stations: stationsCopy});
+    toast(t('toastTemplateSaved', {name}));
+  }
+  input.value = '';
+  renderTemplateSelect();
+  scheduleSave();
+}
+
+function applyTemplate(){
+  const sel = document.getElementById('templateSelect');
+  const tpl = state.templates.find(t2=>t2.id===sel.value);
+  if(!tpl){ toast(t('toastTemplateNeedSelect')); return; }
+  const g = activeGroup();
+  confirmModal(t('confirmApplyTemplateMessage', {code:g.code}), ()=>{
+    g.style = tpl.name;
+    g.stations = tpl.stations.map(s=>({id:genId(), name:s.name, type:s.type, machine:s.machine||'', no:(s.no===undefined?null:s.no), recorded:false}));
+    renderTabs();
+    renderStationPool();
+    renderCanvasHead();
+    renderFloor();
+    scheduleSave();
+    closeModal();
+    toast(t('toastTemplateApplied', {name:tpl.name}));
+    sel.value = '';
+  }, ()=>{ sel.value = ''; });
+}
+
+function deleteTemplateSelected(){
+  const sel = document.getElementById('templateSelect');
+  const tpl = state.templates.find(t2=>t2.id===sel.value);
+  if(!tpl){ toast(t('toastTemplateNeedSelect')); return; }
+  confirmModal(t('confirmDeleteTemplateMessage', {name:tpl.name}), ()=>{
+    state.templates = state.templates.filter(t2=>t2.id!==tpl.id);
+    renderTemplateSelect();
+    scheduleSave();
+    closeModal();
+    toast(t('toastTemplateDeleted'));
+  });
+}
+
 function renderCanvasHead(){
   const g = activeGroup();
   document.getElementById('headGroupCode').textContent = g.code;
@@ -765,7 +902,6 @@ function renderCanvasHead(){
   }
 }
 
-/* ---------- Render: floor block (three independent, freely reorderable columns) ---------- */
 function findStationByName(name){
   return activeGroup().stations.find(s=>s.name===name);
 }
@@ -854,7 +990,6 @@ function renderFloor(){
     </div>`;
 }
 
-/* ---------- Excel export (current group's position/station table) ---------- */
 function findStationMeta(name){
   const st = activeGroup().stations.find(s=>s.name===name);
   return st ? {no: (st.no===null || st.no===undefined) ? '' : st.no, machine: st.machine || ''} : {no:'', machine:''};
@@ -868,7 +1003,7 @@ function exportGroupToExcel(){
   const g = activeGroup();
   const rows = [];
   const merges = [];
-  const COLS = 9; // Vị trí,No,工段,Máy | spacer | Vị trí,No,工段,Máy
+  const COLS = 9;
 
   rows.push(['Vị trí','No','工段 Công đoạn','機器 Máy','','Vị trí','No','工段 Công đoạn','機器 Máy']);
 
@@ -922,7 +1057,6 @@ function exportGroupToExcel(){
   toast(t('toastExcelOk'));
 }
 
-/* ---------- Overview view (reads live state directly, no import needed) ---------- */
 function ovBlockHTML(code, col, idx, cell){
   const filled = cell && cell.stations && cell.stations.length>0;
   const label = labelFor(col, idx);
@@ -946,8 +1080,9 @@ function renderLegend(){
 }
 function renderOverviewView(){
   renderLegend();
+  renderCategoryTabs();
   const grid = document.getElementById('overviewGrid');
-  grid.innerHTML = state.groups.map(g=>{
+  grid.innerHTML = state.groups.filter(g=>categoryOf(g.code)===activeCategory).map(g=>{
     const styleText = g.style ? escapeHtml(g.style) : t('unsetStyle');
     return `
       <div class="group-card" data-jump-code="${escapeAttr(g.code)}">
@@ -999,7 +1134,6 @@ function showPositionDetail(code, col, idx, label, stations){
   });
 }
 
-/* ---------- View switching ---------- */
 let currentView = 'editor';
 function switchView(view){
   currentView = view;
@@ -1010,7 +1144,6 @@ function switchView(view){
   if(view==='overview') renderOverviewView();
 }
 
-/* ---------- Actions ---------- */
 function parseStations(){
   const g = activeGroup();
   const ta = document.getElementById('stationInput');
@@ -1022,7 +1155,6 @@ function parseStations(){
     if(line.includes('\t')){
       const parts = line.split('\t');
       if(parts.length >= 3){
-        // 3-column format: 順序(No) / 工段名稱 / 機台
         const noRaw = (parts[0]||'').trim();
         const name = (parts[1]||'').trim();
         const machine = (parts[2]||'').trim();
@@ -1031,7 +1163,6 @@ function parseStations(){
         g.stations.push({id:genId(), name, type:'main', machine: machine || '', no: isNaN(noNum) ? null : noNum, recorded:false});
         added++;
       } else {
-        // 2-column format: 工段名稱 / 主線外標示
         const name = (parts[0]||'').trim();
         const typeRaw = (parts[1]||'').trim();
         if(!name) return;
@@ -1066,22 +1197,39 @@ function addSingleStation(){
 
 function switchGroup(code){
   state.activeCode = code;
+  activeCategory = categoryOf(code);
   selectedLoc = null;
   document.body.classList.remove('sidebar-open');
   if(typeof updateSidebarToggleLabel === 'function') updateSidebarToggleLabel();
+  renderCategoryTabs();
   renderTabs();
   renderStationPool();
   renderCanvasHead();
   renderFloor();
 }
 
+function switchCategory(cat){
+  if(cat === activeCategory) return;
+  activeCategory = cat;
+  if(categoryOf(state.activeCode) !== cat){
+    const firstInCat = state.groups.find(g=>categoryOf(g.code)===cat);
+    if(firstInCat){ switchGroup(firstInCat.code); if(currentView === 'overview') renderOverviewView(); return; }
+  }
+  renderCategoryTabs();
+  renderTabs();
+  if(currentView === 'overview') renderOverviewView();
+}
+
 function resetAll(){
-  state = { groups: GROUP_CODES.map(makeGroup), activeCode:'C17' };
+  state = { groups: GROUP_CODES.map(makeGroup), activeCode:'C17', templates: [] };
+  activeCategory = categoryOf(state.activeCode);
   selectedLoc = null;
+  renderCategoryTabs();
   renderTabs();
   renderStationPool();
   renderCanvasHead();
   renderFloor();
+  renderTemplateSelect();
   scheduleSave();
   closeModal();
   toast(t('toastResetDone'));
@@ -1090,6 +1238,7 @@ function resetAll(){
 function handleAction(action, ds){
   switch(action){
     case 'select-group': switchGroup(ds.code); break;
+    case 'select-category': switchCategory(ds.cat); break;
     case 'parse-stations': parseStations(); break;
     case 'add-single-station': addSingleStation(); break;
     case 'clear-pool':
@@ -1132,13 +1281,12 @@ function handleAction(action, ds){
   }
 }
 
-/* ---------- Modal ---------- */
 function closeModal(){
   if(typeof stopCameraStream === 'function') stopCameraStream();
   document.getElementById('modalBackdrop').classList.remove('show');
   document.getElementById('modalBox').innerHTML = '';
 }
-function confirmModal(message, onConfirm){
+function confirmModal(message, onConfirm, onCancel){
   const box = document.getElementById('modalBox');
   box.innerHTML = `
     <h3>${t('confirmTitle')}</h3>
@@ -1148,11 +1296,10 @@ function confirmModal(message, onConfirm){
       <button class="btn danger-outline" id="modalOk">${t('confirmOk')}</button>
     </div>`;
   document.getElementById('modalBackdrop').classList.add('show');
-  document.getElementById('modalCancel').onclick = closeModal;
+  document.getElementById('modalCancel').onclick = ()=>{ closeModal(); if(onCancel) onCancel(); };
   document.getElementById('modalOk').onclick = onConfirm;
 }
 
-/* ---------- Video (training demo) modal ---------- */
 let videoMediaStream = null;
 let videoRecorder = null;
 let videoChunks = [];
@@ -1164,8 +1311,6 @@ function getStationById(id, groupCode){
 
 function pickSupportedMimeType(){
   if(typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
-  // Prefer MP4 so the downloaded file opens directly on any computer without extra software.
-  // Fall back to WebM only when the browser can't record MP4 at all (common on many Android browsers).
   const candidates = [
     'video/mp4;codecs=h264,aac',
     'video/mp4',
@@ -1288,7 +1433,6 @@ function detectVideoDuration(videoEl, fallbackSec, onDetected){
   }
   videoEl.addEventListener('loadedmetadata', ()=>{
     if(applyIfFinite(videoEl.duration)) return;
-    // Chrome/webm sometimes reports Infinity until seeked — force a seek to coax the real duration out.
     videoEl.currentTime = 1e10;
     videoEl.addEventListener('timeupdate', function onTimeUpdate(){
       videoEl.removeEventListener('timeupdate', onTimeUpdate);
@@ -1356,7 +1500,6 @@ function downloadStationVideo(s, blob, mimeType, groupCode, workerId, durationSe
   toast(t('videoDownloadOk'));
 }
 
-/* ---------- Global event delegation ---------- */
 document.addEventListener('click', (e)=>{
   if(suppressClick){ suppressClick = false; return; }
   if(e.target.tagName === 'SELECT') return;
@@ -1427,7 +1570,6 @@ document.addEventListener('change', (e)=>{
   }
 });
 
-/* ---------- Pointer-based drag & drop (works with mouse, touch, and pen) ---------- */
 function performDrop(payload, loc){
   const cellObj = getCell(loc);
   if(payload.kind === 'station'){
@@ -1616,7 +1758,6 @@ function endDrag(e){
 document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
 
-/* ---------- Mobile sidebar toggle ---------- */
 const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
 function updateSidebarToggleLabel(){
   const open = document.body.classList.contains('sidebar-open');
@@ -1627,7 +1768,6 @@ sidebarToggleBtn.addEventListener('click', ()=>{
   updateSidebarToggleLabel();
 });
 
-/* ---------- Language toggle ---------- */
 const langToggleBtn = document.getElementById('langToggleBtn');
 function updateLangToggleLabel(){
   langToggleBtn.textContent = currentLang === 'zh' ? translations.zh.langToggle : translations.vi.langToggle;
@@ -1644,7 +1784,6 @@ langToggleBtn.addEventListener('click', ()=>{
   if(currentView === 'overview') renderOverviewView();
 });
 
-/* ---------- View switch tabs ---------- */
 document.getElementById('viewTabEditor').addEventListener('click', ()=>switchView('editor'));
 document.getElementById('viewTabOverview').addEventListener('click', ()=>switchView('overview'));
 
@@ -1662,8 +1801,7 @@ document.getElementById('overviewGrid').addEventListener('click', (e)=>{
   }
 });
 
-/* ---------- Firebase realtime sync ---------- */
-let syncState = 'connecting'; // 'connecting' | 'ok' | 'err'
+let syncState = 'connecting';
 function updateSyncStatusUI(){
   const el = document.getElementById('syncStatus');
   if(!el) return;
@@ -1674,10 +1812,10 @@ function updateSyncStatusUI(){
 
 let saveTimer = null;
 function scheduleSave(){
-  if(!window.__fbSave) return; // Firebase not configured yet
+  if(!window.__fbSave) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(()=>{
-    window.__fbSave(state.groups)
+    window.__fbSave({groups: state.groups, templates: state.templates})
       .then(()=>{ syncState='ok'; updateSyncStatusUI(); toast(t('toastSaveOk')); })
       .catch((err)=>{ syncState='err'; updateSyncStatusUI(); toast(t('toastSaveErrPrefix') + (err && err.message ? err.message : String(err))); });
   }, 400);
@@ -1687,18 +1825,19 @@ let fbGotFirstSnapshot = false;
 window.__fbOnSnapshot = function(data){
   if(data && Array.isArray(data.groups) && data.groups.length){
     state.groups = data.groups;
+    state.templates = Array.isArray(data.templates) ? data.templates : [];
     if(!state.groups.find(g=>g.code===state.activeCode)){
       state.activeCode = state.groups[0].code;
     }
+    activeCategory = categoryOf(state.activeCode);
+    renderCategoryTabs();
     renderTabs();
     renderStationPool();
     renderCanvasHead();
     renderFloor();
+    renderTemplateSelect();
     if(currentView === 'overview') renderOverviewView();
   }
-  // If there's no remote document yet (or it looks empty), do NOT auto-write anything —
-  // that risked overwriting real saved data with a blank default on a slow/transient read.
-  // The document will be created naturally the first time a local edit calls scheduleSave().
   fbGotFirstSnapshot = true;
   syncState = 'ok';
   updateSyncStatusUI();
@@ -1709,16 +1848,23 @@ window.__fbOnError = function(err){
   updateSyncStatusUI();
 };
 
-/* ---------- Init ---------- */
 document.getElementById('exportExcelBtn').addEventListener('click', exportGroupToExcel);
+document.getElementById('saveTemplateBtn').addEventListener('click', saveCurrentAsTemplate);
+document.getElementById('deleteTemplateBtn').addEventListener('click', deleteTemplateSelected);
+document.getElementById('templateSelect').addEventListener('change', (e)=>{
+  document.getElementById('templateDeleteRow').style.display = e.target.value ? '' : 'none';
+  if(e.target.value) applyTemplate();
+});
 applyI18n();
 updateSidebarToggleLabel();
 updateLangToggleLabel();
 updateSyncStatusUI();
+renderCategoryTabs();
 renderTabs();
 renderStationPool();
 renderCanvasHead();
 renderFloor();
+renderTemplateSelect();
 </script>
 
 <script type="module">
@@ -1739,8 +1885,8 @@ renderFloor();
   const db = getFirestore(app);
   const stateDocRef = doc(db, "layoutTool", "main");
 
-  window.__fbSave = function(groups){
-    return setDoc(stateDocRef, { groups, updatedAt: Date.now() });
+  window.__fbSave = function(payload){
+    return setDoc(stateDocRef, { groups: payload.groups, templates: payload.templates || [], updatedAt: Date.now() });
   };
 
   onSnapshot(stateDocRef, (snap)=>{
