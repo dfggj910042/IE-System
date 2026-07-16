@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>產線 LAYOUT 即時編排工具</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+
+:root{
+  --bg:#F5F6F8;
+  --panel:#FFFFFF;
+  --panel-2:#F2F4F7;
+  --border:#DBE1E8;
+  --border-soft:#E8ECF1;
+  --text:#1B2430;
+  --text-dim:#69768A;
+  --accent:#F2994A;
+  --accent-text:#3A1D00;
+  --line-accent:#1F7E93;
+  --off-accent:#7A52B8;
+  --danger:#D6473F;
+  --ov-filled:#22C55E;
+  --ov-filled-border:#16A34A;
+  --radius:10px;
+  --shadow:0 1px 2px rgba(20,30,50,0.05), 0 1px 1px rgba(20,30,50,0.03);
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',system-ui,sans-serif;}
+button{font-family:inherit;cursor:pointer;}
+input{font-family:inherit;}
+::selection{background:var(--accent); color:var(--accent-text);}
+.mono{font-family:'IBM Plex Mono',monospace;}
+
+/* Topbar */
+.topbar{
+  padding:16px 24px 12px;
+  border-bottom:1px solid var(--border);
+  background:var(--panel);
+  display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px;
+}
+.topbar h1{margin:0; font-size:19px; letter-spacing:0.01em; font-weight:700;}
+.topbar h1 .accent{color:var(--accent);}
+.topbar .sub{margin:4px 0 0; font-size:12.5px; color:var(--text-dim); max-width:640px; line-height:1.6;}
+.toolbar{display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+.sync-status{
+  display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--text-dim);
+  border:1px solid var(--border); border-radius:8px; padding:6px 10px; background:var(--panel);
+}
+.sync-status .dot{width:8px; height:8px; border-radius:50%; background:#F5A623; flex-shrink:0; transition:background .2s;}
+.sync-status.ok .dot{background:var(--ov-filled);}
+.sync-status.err .dot{background:var(--danger);}
+.view-switch{display:flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; box-shadow:var(--shadow);}
+.view-tab{
+  border:none; background:var(--panel); color:var(--text-dim); padding:8px 14px; font-size:13px; font-weight:600;
+}
+.view-tab + .view-tab{ border-left:1px solid var(--border); }
+.view-tab:hover{ color:var(--text); }
+.view-tab.active{ background:var(--accent); color:var(--accent-text); }
+.btn{
+  border:1px solid var(--border); background:var(--panel); color:var(--text);
+  padding:8px 14px; border-radius:8px; font-size:13px; font-weight:600; transition:border-color .15s,background .15s;
+  box-shadow:var(--shadow);
+}
+.btn:hover{border-color:var(--accent);}
+.btn.primary{background:var(--accent); border-color:var(--accent); color:var(--accent-text);}
+.btn.primary:hover{background:#ffab61;}
+.btn.danger-outline{border-color:var(--danger); color:var(--danger);}
+.btn.danger-outline:hover{background:rgba(214,71,63,0.08);}
+.btn:focus-visible, input:focus-visible, .cell:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+
+.sidebar-toggle{ display:none; }
+
+/* Group tabs */
+.tabs-bar{
+  display:flex; gap:6px; overflow-x:auto; padding:10px 24px; background:var(--panel);
+  border-bottom:1px solid var(--border); -webkit-overflow-scrolling:touch;
+}
+.tab{
+  flex:0 0 auto; display:flex; flex-direction:column; align-items:flex-start; gap:2px;
+  border:1px solid var(--border); background:var(--panel-2); border-radius:8px; padding:6px 12px;
+  min-width:74px; transition:border-color .12s, background .12s;
+}
+.tab .dot-row{display:flex; align-items:center; gap:5px;}
+.tab .dot{width:7px; height:7px; border-radius:50%;}
+.tab .code{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:12.5px;}
+.tab .sty{font-size:10px; color:var(--text-dim); max-width:80px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.tab:hover{border-color:var(--accent);}
+.tab.active{background:var(--accent); border-color:var(--accent);}
+.tab.active .code, .tab.active .sty{color:var(--accent-text);}
+
+/* Layout grid */
+.layout{ display:grid; grid-template-columns: 280px 1fr; gap:0; min-height: calc(100vh - 150px); }
+.sidebar{
+  border-right:1px solid var(--border); padding:16px; overflow-y:auto; max-height: calc(100vh - 150px);
+  background:var(--panel);
+}
+.canvas-wrap{ padding:18px; overflow:auto; }
+
+.panel{
+  background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
+  padding:14px; margin-bottom:16px; box-shadow:var(--shadow);
+}
+.panel h2{margin:0 0 4px; font-size:13.5px; font-weight:700; display:flex; align-items:center; gap:6px;}
+.panel h2 .n{color:var(--accent); font-family:'IBM Plex Mono',monospace;}
+.panel .hint{font-size:11.5px; color:var(--text-dim); margin:0 0 10px; line-height:1.5;}
+
+textarea{
+  width:100%; min-height:64px; background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+  border-radius:8px; padding:8px 10px; font-size:12.5px; resize:vertical; font-family:'IBM Plex Mono',monospace;
+}
+.row-inline{display:flex; gap:6px; margin-top:8px;}
+.row-inline input[type=text]{
+  flex:1; background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+  border-radius:8px; padding:7px 9px; font-size:12.5px;
+}
+
+.chip-list{display:flex; flex-direction:column; gap:6px; max-height:340px; overflow-y:auto; margin-top:10px;}
+.chip{
+  display:flex; align-items:center; gap:6px; border:1px solid var(--border); background:var(--panel-2);
+  border-radius:8px; padding:6px 8px; cursor:grab; font-size:12.5px;
+  touch-action:none; user-select:none; -webkit-user-select:none;
+}
+.chip:active{cursor:grabbing;}
+.chip.dragging-source{opacity:0.35;}
+.chip-station .chip-name{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.chip-type{font-size:10px; padding:2px 6px; border-radius:5px; font-weight:700; letter-spacing:.03em;}
+.chip-type.main{background:rgba(31,126,147,0.12); color:var(--line-accent);}
+.chip-type.offline{background:rgba(122,82,184,0.12); color:var(--off-accent);}
+
+.mini-x{
+  background:none; border:none; color:var(--text-dim); font-size:14px; line-height:1; padding:2px 4px;
+  border-radius:4px; flex-shrink:0;
+}
+.mini-x:hover{background:rgba(214,71,63,0.12); color:var(--danger);}
+
+.empty-note{font-size:11.5px; color:var(--text-dim); text-align:center; padding:10px 4px; font-style:italic;}
+
+/* Canvas header */
+.canvas-head{
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:16px;
+  background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px;
+  box-shadow:var(--shadow);
+}
+.canvas-head .grp-label{font-size:11px; color:var(--text-dim); text-transform:uppercase; letter-spacing:.06em;}
+.canvas-head .grp-code{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:20px; color:var(--accent);}
+.canvas-head .style-field{display:flex; flex-direction:column; gap:3px; flex:1; min-width:220px;}
+.canvas-head .style-field label{font-size:11px; color:var(--text-dim); text-transform:uppercase; letter-spacing:.06em;}
+.canvas-head input.style-main-input{
+  border:1px solid var(--border); background:var(--panel-2); border-radius:8px; padding:8px 10px; font-size:14px; color:var(--text);
+}
+
+/* Floor block: three independent, freely reorderable columns (L / R / offline) */
+.floor-block{ display:flex; gap:18px; align-items:flex-start; flex-wrap:wrap; }
+.main-section, .offline-section{
+  background:var(--panel); border:1px solid var(--border); border-radius:12px;
+  padding:12px; display:flex; flex-direction:column; gap:10px; box-shadow:var(--shadow);
+}
+.main-section{ min-width:190px; }
+.offline-section{ min-width:170px; }
+
+.zone-label{
+  font-size:11px; letter-spacing:.06em; color:var(--text-dim); text-transform:uppercase;
+  display:flex; align-items:center; gap:6px;
+}
+.zone-label .swatch{width:8px; height:8px; border-radius:2px; flex-shrink:0;}
+.zone-label.main .swatch{background:var(--line-accent);}
+.zone-label.off .swatch{background:var(--off-accent);}
+
+.rows-wrap{display:flex; flex-direction:column-reverse; gap:8px;}
+.pos-row{display:flex; gap:8px; align-items:stretch; position:relative;}
+.pos-row.insert-before .cell{box-shadow: inset 0 3px 0 0 var(--accent);}
+.pos-row.insert-after .cell{box-shadow: inset 0 -3px 0 0 var(--accent);}
+.row-remove{
+  background:none; border:none; color:var(--text-dim); font-size:13px; width:20px; flex-shrink:0;
+  border-radius:4px;
+}
+.row-remove:hover{color:var(--danger); background:rgba(214,71,63,0.1);}
+
+.cell{
+  flex:1; height:84px; border:1.5px dashed var(--border); border-radius:8px; padding:6px 7px;
+  display:flex; flex-direction:column; gap:3px; justify-content:flex-start;
+  transition:border-color .12s, background .12s; background:var(--panel-2);
+  --cell-accent: var(--line-accent);
+  cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;
+  overflow:hidden;
+}
+.cell:active{cursor:grabbing;}
+.cell.dragging-source{opacity:0.35;}
+.cell:hover{border-color:var(--text-dim);}
+.cell.filled{border-style:solid; border-color:var(--border-soft); background:#fff;}
+.cell.selected{border-color:var(--accent) !important; box-shadow:0 0 0 2px rgba(242,153,74,0.25);}
+.cell.drag-over{border-color:var(--accent) !important; background:rgba(242,153,74,0.08);}
+.cell-top{
+  font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--cell-accent); font-weight:700;
+  letter-spacing:.03em; line-height:1; flex:0 0 auto;
+}
+.cell-station{
+  font-size:12px; color:var(--text); display:flex; align-items:center; gap:4px;
+  background:#fff; border:1px solid var(--border-soft); border-radius:5px; padding:0 6px;
+  cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;
+  height:22px; flex:0 0 22px; justify-content:space-between; overflow:hidden;
+}
+.cell-station span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0; }
+.cell-station:active{cursor:grabbing;}
+.cell-station.dragging-source{opacity:0.35;}
+.cell-slot-empty{
+  font-size:10px; color:var(--text-dim); border:1px dashed var(--border-soft); border-radius:5px;
+  height:22px; flex:0 0 22px; display:flex; align-items:center; justify-content:center; font-style:italic;
+}
+.slot-select{
+  width:100%; height:22px; flex:0 0 22px; font-size:9.5px; border:1px dashed var(--border-soft); border-radius:5px;
+  background:var(--panel-2); color:var(--text-dim); padding:0 3px;
+}
+.slot-select:focus{outline:2px solid var(--accent); outline-offset:1px;}
+.drag-ghost{
+  position:fixed; pointer-events:none; z-index:9999; opacity:0.9;
+  box-shadow:0 6px 18px rgba(20,30,50,0.2); border-radius:6px;
+}
+
+.add-row-btn{
+  align-self:flex-start; background:none; border:1px dashed var(--border-soft); color:var(--text-dim);
+  font-size:11.5px; padding:5px 10px; border-radius:7px;
+}
+.add-row-btn:hover{border-color:var(--accent); color:var(--accent);}
+
+/* Toast */
+#toast{
+  position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(20px); opacity:0;
+  background:var(--text); color:#fff; padding:10px 18px; border-radius:8px;
+  font-size:13px; pointer-events:none; transition:opacity .2s, transform .2s; z-index:200;
+}
+#toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+
+/* Modal */
+.modal-backdrop{
+  position:fixed; inset:0; background:rgba(20,30,45,0.35); display:none; align-items:center; justify-content:center; z-index:100;
+}
+.modal-backdrop.show{display:flex;}
+.modal-box{
+  background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:20px; width:min(560px,90vw);
+  max-height:80vh; display:flex; flex-direction:column; gap:12px; box-shadow:0 8px 30px rgba(20,30,50,0.15);
+}
+.modal-box h3{margin:0; font-size:15px;}
+.modal-box textarea{min-height:220px; font-size:11.5px;}
+.modal-box p{margin:0; font-size:13px; color:var(--text-dim); line-height:1.6;}
+.modal-actions{display:flex; justify-content:flex-end; gap:8px;}
+
+/* Overview view */
+#overviewView{padding:16px 24px 32px;}
+.legend{display:flex; gap:16px; align-items:center; margin:0 0 14px; font-size:12px; color:var(--text-dim); flex-wrap:wrap;}
+.legend .sw{display:inline-flex; align-items:center; gap:6px;}
+.legend .box{width:14px; height:14px; border-radius:3px; border:1px solid var(--border);}
+.legend .box.filled{background:var(--ov-filled); border-color:var(--ov-filled-border);}
+.legend .box.empty{background:#fff;}
+
+.overview-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:14px;}
+.overview-empty{margin:40px auto; text-align:center; color:var(--text-dim); font-size:13px; max-width:400px; line-height:1.7;}
+
+.group-card{
+  background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
+  padding:12px; box-shadow:var(--shadow); display:flex; flex-direction:column; gap:8px; cursor:pointer;
+}
+.group-card:hover{border-color:var(--accent);}
+.group-card-head{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;}
+.group-card-head .code{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:14px; color:var(--accent);}
+.group-card-head .style{font-size:11.5px; color:var(--text-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0;}
+
+.mini-cols{display:flex; gap:6px;}
+.mini-col{flex:1; display:flex; flex-direction:column-reverse; gap:2px; min-width:0;}
+.mini-col-label{font-size:9px; color:var(--text-dim); text-align:center; text-transform:uppercase; letter-spacing:.04em; margin-bottom:2px; order:1;}
+.mini-col-empty-note{font-size:9px; color:var(--text-dim); text-align:center; font-style:italic; padding:4px 0;}
+
+.ov-block{
+  height:20px; border-radius:4px; border:1px solid var(--border); font-size:8.5px; font-family:'IBM Plex Mono',monospace;
+  display:flex; align-items:center; justify-content:center; color:var(--text-dim); background:#fff;
+}
+.ov-block.ov-filled{background:var(--ov-filled); border-color:var(--ov-filled-border); color:#fff; font-weight:700;}
+
+.detail-label{font-size:11px; color:var(--text-dim); text-transform:uppercase; letter-spacing:.05em; margin-top:8px;}
+.detail-value{font-size:14px;}
+.station-line{background:var(--panel-2); border:1px solid var(--border-soft); border-radius:6px; padding:6px 10px; font-size:13px; margin-top:4px;}
+
+@media (max-width:900px){
+  .topbar{padding:12px 14px 10px; gap:8px;}
+  .topbar h1{font-size:16.5px;}
+  .topbar .sub{display:none;}
+  .toolbar .btn{padding:9px 12px; font-size:12.5px;}
+
+  .sidebar-toggle{
+    display:inline-flex; align-items:center; gap:6px; margin:8px 14px 0;
+  }
+
+  .tabs-bar{padding:8px 12px; gap:5px;}
+  .tab{padding:8px 10px; min-width:64px;}
+  .tab .sty{max-width:60px;}
+
+  .layout{grid-template-columns:1fr;}
+  .sidebar{
+    display:none; order:1; max-height:50vh; border-right:none; border-bottom:1px solid var(--border);
+    padding:12px;
+  }
+  body.sidebar-open .sidebar{display:block;}
+  .canvas-wrap{order:2; padding:12px;}
+
+  .canvas-head{padding:12px; gap:10px;}
+  .canvas-head .grp-code{font-size:17px;}
+
+  /* Keep L / R / offline side-by-side (not stacked) so cross-column drag targets stay
+     on screen without needing to scroll far — scroll horizontally instead if needed. */
+  .floor-block{
+    flex-wrap:nowrap; flex-direction:row; gap:8px;
+    overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:8px;
+  }
+  .main-section{min-width:112px; flex:0 0 auto; padding:8px;}
+  .offline-section{min-width:98px; flex:0 0 auto; padding:8px;}
+  .zone-label{font-size:9px; line-height:1.3;}
+  .pos-row{gap:4px;}
+  .row-remove{width:26px; font-size:15px;}
+  .cell{min-height:50px; padding:4px 5px; gap:2px;}
+  .cell-top{font-size:8px;}
+  .cell-station, .cell-slot-empty{height:18px; font-size:9.5px;}
+  .add-row-btn{font-size:10px; padding:4px 7px;}
+  .mini-x{font-size:16px; padding:4px 6px;}
+
+  .modal-box{padding:16px; width:94vw;}
+  .modal-box textarea{min-height:150px;}
+
+  #overviewView{padding:10px 12px 24px;}
+  .overview-grid{grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:10px;}
+  .view-tab{padding:8px 10px; font-size:12px;}
+}
+@media (max-width:480px){
+  .pos-row{gap:5px;}
+  .cell-top{font-size:9px;}
+  .cell-station{font-size:11.5px;}
+}
+@media (prefers-reduced-motion:reduce){ *{transition:none !important;} }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div>
+    <h1>LAYOUT<span class="accent">·</span><span data-i18n="appTitleSuffix">即時編排工具</span></h1>
+    <p class="sub" data-i18n="appSubtitle">每個組別（C17–C33）代表一條獨立的產線 LAYOUT：主工段分為 L（左）、R（右）兩欄，各自依序向上編號；右側再獨立一欄線外工段。直接拖曳整個工位框可移到任何一欄的任何順序，整欄編號會自動調整。每個工位最多可放置 2 個工段。左側工段名稱僅針對「目前組別」輸入。</p>
+  </div>
+  <div class="toolbar">
+    <span class="sync-status" id="syncStatus"><span class="dot"></span><span class="txt">連線中...</span></span>
+    <button class="btn" id="saveNowBtn" data-i18n="btnSaveNow">立即儲存</button>
+    <div class="view-switch">
+      <button class="view-tab active" id="viewTabEditor" data-view="editor" data-i18n="viewEditorTab">編排</button>
+      <button class="view-tab" id="viewTabOverview" data-view="overview" data-i18n="viewOverviewTab">總覽</button>
+    </div>
+    <button class="btn" id="langToggleBtn">Tiếng Việt</button>
+    <button class="btn" data-action="export-config" data-i18n="btnExport">匯出設定</button>
+    <button class="btn" data-action="import-config" data-i18n="btnImport">匯入設定</button>
+    <button class="btn danger-outline" data-action="reset-all" data-i18n="btnReset">重置全部</button>
+  </div>
+</header>
+
+<div id="editorView">
+  <button class="btn sidebar-toggle" id="sidebarToggleBtn">☰ 工段清單</button>
+
+  <nav class="tabs-bar" id="tabsBar"></nav>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="panel">
+        <h2><span data-i18n="stationPanelTitle">工段名稱</span> <span class="n" id="sidebarGroupCode">C17</span></h2>
+        <p class="hint" data-i18n="stationPanelHint">僅列出「目前組別」的工段。貼上工段表（一行一筆；可用 Tab 分隔第二欄標示「線外」，未標示則為主工段），或用逗號一次貼多筆。</p>
+        <textarea id="stationInput" data-i18n-placeholder="stationTextareaPlaceholder" placeholder="車縫1&#10;車縫2&#9;線外&#10;打線,鎖釦,尾部檢查"></textarea>
+        <div class="row-inline">
+          <button class="btn primary" data-action="parse-stations" data-i18n="btnParseStations" style="flex:1;">解析並產生工段</button>
+          <button class="btn" data-action="clear-pool" data-i18n="btnClearPool">清空</button>
+        </div>
+        <div class="row-inline">
+          <input type="text" id="singleStationInput" data-i18n-placeholder="singleStationPlaceholder" placeholder="或單筆新增工段名稱...">
+          <button class="btn" data-action="add-single-station" data-i18n="btnAddSingle">新增</button>
+        </div>
+        <div class="chip-list" id="stationPoolList"></div>
+      </div>
+    </aside>
+
+    <main class="canvas-wrap">
+      <div class="canvas-head">
+        <div>
+          <div class="grp-label" data-i18n="currentGroupLabel">目前組別</div>
+          <div class="grp-code" id="headGroupCode">C17</div>
+        </div>
+        <div class="style-field">
+          <label for="styleMainInput" data-i18n="styleFieldLabel">生產款式</label>
+          <input type="text" id="styleMainInput" class="style-main-input" data-i18n-placeholder="styleInputPlaceholder" placeholder="輸入此組別目前生產的款式...">
+        </div>
+      </div>
+      <div class="floor-block" id="floorBlock"></div>
+    </main>
+  </div>
+</div>
+
+<div id="overviewView" style="display:none;">
+  <div class="legend" id="legendBar"></div>
+  <div class="overview-grid" id="overviewGrid"></div>
+</div>
+
+<div id="toast"></div>
+
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal-box" id="modalBox"></div>
+</div>
+
+<script>
+/* ---------- i18n ---------- */
+let currentLang = 'zh';
+const translations = {
+  zh: {
+    appTitleSuffix: '即時編排工具',
+    appSubtitle: '每個組別（C17–C33）代表一條獨立的產線 LAYOUT：主工段分為 L（左）、R（右）兩欄，各自依序向上編號；右側再獨立一欄線外工段。直接拖曳整個工位框可移到任何一欄的任何順序，整欄編號會自動調整。每個工位最多可放置 2 個工段。左側工段名稱僅針對「目前組別」輸入。',
+    btnExport: '匯出設定',
+    btnImport: '匯入設定',
+    btnReset: '重置全部',
+    langToggle: 'Tiếng Việt',
+    sidebarToggleOpen: '☰ 工段清單',
+    sidebarToggleClose: '✕ 關閉工段清單',
+    stationPanelTitle: '工段名稱',
+    stationPanelHint: '僅列出「目前組別」的工段。貼上工段表（一行一筆；可用 Tab 分隔第二欄標示「線外」，未標示則為主工段），或用逗號一次貼多筆。',
+    stationTextareaPlaceholder: '車縫1\n車縫2\t線外\n打線,鎖釦,尾部檢查',
+    btnParseStations: '解析並產生工段',
+    btnClearPool: '清空',
+    singleStationPlaceholder: '或單筆新增工段名稱...',
+    btnAddSingle: '新增',
+    emptyStationNote: '此組別尚未匯入工段',
+    chipTypeMain: '主',
+    chipTypeOffline: '線外',
+    toggleTypeTitle: '切換主/線外',
+    deleteTitle: '刪除',
+    currentGroupLabel: '目前組別',
+    styleFieldLabel: '生產款式',
+    styleInputPlaceholder: '輸入此組別目前生產的款式...',
+    unsetStyle: '未設定款式',
+    mainSectionL: '主工段 L 左（依序向上）',
+    mainSectionR: '主工段 R 右（依序向上）',
+    offlineSectionTitle: '線外工段',
+    addPositionL: '+ 新增 L 位置',
+    addPositionR: '+ 新增 R 位置',
+    addPositionOff: '+ 新增線外工位',
+    removePositionTitle: '刪除此位置',
+    slotEmptyFirst: '點選指派',
+    slotEmptySecond: '可再新增',
+    removeStationTitle: '移除工段',
+    toastNeedSelectCell: '請先點選畫布上的一個工位',
+    toastMaxReached: '此工位已達上限（最多 2 個工段）',
+    toastDuplicate: '此工位已包含相同工段',
+    toastTargetFull: '目標工位已達上限，請先移除其中一項',
+    toastTargetDuplicate: '目標工位已包含相同工段',
+    toastNeedPasteFirst: '請先貼上工段名稱',
+    toastAddedStations: '已為 {code} 新增 {n} 筆工段',
+    toastNoValidStations: '沒有解析到有效的工段名稱',
+    toastNeedName: '請輸入工段名稱',
+    toastResetDone: '已重置全部設定',
+    toastCopySuccess: '已複製到剪貼簿',
+    toastCopyManual: '請按 Ctrl+C（或 Cmd+C）手動複製',
+    toastImportSuccess: '匯入成功',
+    toastImportError: 'JSON 格式錯誤，請確認後再試一次',
+    confirmTitle: '請確認',
+    confirmResetMessage: '確定要重置全部設定嗎？包含所有組別的款式、工段與畫布配置，此動作無法復原。',
+    confirmCancel: '取消',
+    confirmOk: '確定重置',
+    exportModalTitle: '匯出設定',
+    exportModalDesc: '複製以下內容保存，之後可用「匯入設定」還原目前所有組別的配置。',
+    exportCloseBtn: '關閉',
+    exportCopyBtn: '複製到剪貼簿',
+    importModalTitle: '匯入設定',
+    importModalDesc: '貼上先前「匯出設定」產生的 JSON 內容。',
+    importPlaceholder: '貼上 JSON 內容...',
+    importCancelBtn: '取消',
+    importOkBtn: '匯入',
+    offlineLabelPrefix: '外',
+    viewEditorTab: '編排',
+    viewOverviewTab: '總覽',
+    legendFilled: '已填入工段',
+    legendEmpty: '空位',
+    legendClick: '點擊卡片查看詳細內容',
+    overviewEmpty: '尚未建立任何配置。切換到「編排」頁面開始設定各組別的工位。',
+    colL: 'L 左',
+    colR: 'R 右',
+    colOff: '線外',
+    noPositions: '（無位置）',
+    modalGroupLabel: '組別',
+    modalPositionLabel: '位置',
+    modalStationLabel: '工段內容',
+    modalEmpty: '（空位，尚未指派工段）',
+    modalClose: '關閉',
+    goToEdit: '前往編輯此工位',
+    syncConnecting: '連線中...',
+    syncOk: '已同步',
+    syncErr: '離線（未儲存）',
+    btnSaveNow: '立即儲存',
+    toastSaveOk: '已成功儲存到雲端',
+    toastSaveErrPrefix: '儲存失敗：',
+    toastSaveNotConfigured: '尚未連接雲端資料庫（Firebase 未載入）'
+  },
+  vi: {
+    appTitleSuffix: 'Công cụ sắp xếp trực tiếp',
+    appSubtitle: 'Mỗi tổ (C17–C33) đại diện cho một sơ đồ chuyền (LAYOUT) riêng biệt: công đoạn chính chia thành 2 cột L (trái) và R (phải), mỗi cột tự đánh số tăng dần từ dưới lên; bên phải có thêm một cột công đoạn ngoài chuyền riêng. Kéo trực tiếp cả khung vị trí để chuyển sang bất kỳ cột và thứ tự nào, số thứ tự sẽ tự động cập nhật. Mỗi vị trí chứa tối đa 2 công đoạn. Danh sách công đoạn bên trái chỉ áp dụng cho "tổ đang chọn".',
+    btnExport: 'Xuất cấu hình',
+    btnImport: 'Nhập cấu hình',
+    btnReset: 'Đặt lại tất cả',
+    langToggle: '中文',
+    sidebarToggleOpen: '☰ Danh sách công đoạn',
+    sidebarToggleClose: '✕ Đóng danh sách',
+    stationPanelTitle: 'Tên công đoạn',
+    stationPanelHint: 'Chỉ hiển thị công đoạn của "tổ đang chọn". Dán bảng công đoạn (mỗi dòng một mục; có thể dùng Tab để tách cột 2 ghi "ngoài chuyền", không ghi thì mặc định là công đoạn chính), hoặc dùng dấu phẩy để dán nhiều mục một lần.',
+    stationTextareaPlaceholder: 'May 1\nMay 2\tngoài chuyền\nLà,đóng nút,kiểm hàng cuối',
+    btnParseStations: 'Phân tích và tạo công đoạn',
+    btnClearPool: 'Xoá hết',
+    singleStationPlaceholder: 'Hoặc thêm từng công đoạn...',
+    btnAddSingle: 'Thêm',
+    emptyStationNote: 'Tổ này chưa có công đoạn nào',
+    chipTypeMain: 'Chính',
+    chipTypeOffline: 'Ngoài chuyền',
+    toggleTypeTitle: 'Chuyển đổi Chính / Ngoài chuyền',
+    deleteTitle: 'Xoá',
+    currentGroupLabel: 'Tổ đang chọn',
+    styleFieldLabel: 'Mã hàng đang sản xuất',
+    styleInputPlaceholder: 'Nhập mã hàng tổ này đang sản xuất...',
+    unsetStyle: 'Chưa đặt mã hàng',
+    mainSectionL: 'Công đoạn chính L (trái) — tăng dần từ dưới lên',
+    mainSectionR: 'Công đoạn chính R (phải) — tăng dần từ dưới lên',
+    offlineSectionTitle: 'Công đoạn ngoài chuyền',
+    addPositionL: '+ Thêm vị trí L',
+    addPositionR: '+ Thêm vị trí R',
+    addPositionOff: '+ Thêm vị trí ngoài chuyền',
+    removePositionTitle: 'Xoá vị trí này',
+    slotEmptyFirst: 'Chọn để gán',
+    slotEmptySecond: 'Có thể thêm',
+    removeStationTitle: 'Xoá công đoạn',
+    toastNeedSelectCell: 'Vui lòng chọn một vị trí trên sơ đồ trước',
+    toastMaxReached: 'Vị trí này đã đầy (tối đa 2 công đoạn)',
+    toastDuplicate: 'Vị trí này đã có công đoạn giống vậy rồi',
+    toastTargetFull: 'Vị trí đích đã đầy, vui lòng xoá bớt trước',
+    toastTargetDuplicate: 'Vị trí đích đã có công đoạn giống vậy rồi',
+    toastNeedPasteFirst: 'Vui lòng dán tên công đoạn trước',
+    toastAddedStations: 'Đã thêm {n} công đoạn cho {code}',
+    toastNoValidStations: 'Không tìm thấy tên công đoạn hợp lệ',
+    toastNeedName: 'Vui lòng nhập tên công đoạn',
+    toastResetDone: 'Đã đặt lại toàn bộ cấu hình',
+    toastCopySuccess: 'Đã sao chép vào bộ nhớ tạm',
+    toastCopyManual: 'Vui lòng nhấn Ctrl+C (hoặc Cmd+C) để sao chép thủ công',
+    toastImportSuccess: 'Nhập thành công',
+    toastImportError: 'Định dạng JSON không hợp lệ, vui lòng kiểm tra lại',
+    confirmTitle: 'Xác nhận',
+    confirmResetMessage: 'Bạn có chắc muốn đặt lại toàn bộ cấu hình không? Bao gồm mã hàng, công đoạn và sơ đồ của tất cả các tổ, thao tác này không thể hoàn tác.',
+    confirmCancel: 'Huỷ',
+    confirmOk: 'Đồng ý đặt lại',
+    exportModalTitle: 'Xuất cấu hình',
+    exportModalDesc: 'Sao chép nội dung bên dưới để lưu lại, sau này có thể dùng "Nhập cấu hình" để khôi phục.',
+    exportCloseBtn: 'Đóng',
+    exportCopyBtn: 'Sao chép vào bộ nhớ tạm',
+    importModalTitle: 'Nhập cấu hình',
+    importModalDesc: 'Dán nội dung JSON đã xuất trước đó vào đây.',
+    importPlaceholder: 'Dán nội dung JSON...',
+    importCancelBtn: 'Huỷ',
+    importOkBtn: 'Nhập',
+    offlineLabelPrefix: 'N',
+    viewEditorTab: 'Chỉnh sửa',
+    viewOverviewTab: 'Tổng quan',
+    legendFilled: 'Đã gán công đoạn',
+    legendEmpty: 'Vị trí trống',
+    legendClick: 'Nhấn vào thẻ để xem chi tiết',
+    overviewEmpty: 'Chưa có cấu hình nào. Chuyển sang trang "Chỉnh sửa" để bắt đầu sắp xếp vị trí cho từng tổ.',
+    colL: 'L Trái',
+    colR: 'R Phải',
+    colOff: 'Ngoài chuyền',
+    noPositions: '(không có vị trí)',
+    modalGroupLabel: 'Tổ',
+    modalPositionLabel: 'Vị trí',
+    modalStationLabel: 'Công đoạn',
+    modalEmpty: '(vị trí trống, chưa gán công đoạn)',
+    modalClose: 'Đóng',
+    goToEdit: 'Đi đến chỉnh sửa vị trí này',
+    syncConnecting: 'Đang kết nối...',
+    syncOk: 'Đã đồng bộ',
+    syncErr: 'Ngoại tuyến (chưa lưu)',
+    btnSaveNow: 'Lưu ngay',
+    toastSaveOk: 'Đã lưu lên đám mây thành công',
+    toastSaveErrPrefix: 'Lưu thất bại: ',
+    toastSaveNotConfigured: 'Chưa kết nối cơ sở dữ liệu đám mây (Firebase chưa tải được)'
+  }
+};
+function t(key, vars){
+  let str = (translations[currentLang] && translations[currentLang][key]) || translations.zh[key] || key;
+  if(vars){ Object.keys(vars).forEach(k=>{ str = str.replace('{'+k+'}', vars[k]); }); }
+  return str;
+}
+function applyI18n(){
+  document.querySelectorAll('[data-i18n]').forEach(el=>{ el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{ el.placeholder = t(el.dataset.i18nPlaceholder); });
+}
+
+/* ---------- Constants & State ---------- */
+const GROUP_CODES = Array.from({length:17}, (_,i)=>'C'+(17+i));
+let idCounter = 1;
+function genId(){ return 'id'+(idCounter++); }
+
+const MAX_PER_CELL = 2;
+function emptyCell(){ return {stations:[]}; }
+function makeGroup(code){
+  return {
+    code,
+    style: '',
+    stations: [],
+    mainL: [ emptyCell(), emptyCell(), emptyCell() ],
+    mainR: [ emptyCell(), emptyCell(), emptyCell() ],
+    offline: [ emptyCell() ]
+  };
+}
+
+let state = {
+  groups: GROUP_CODES.map(makeGroup),
+  activeCode: 'C17'
+};
+
+function activeGroup(){ return state.groups.find(g=>g.code===state.activeCode); }
+let selectedLoc = null; // {col:'L'|'R'|'OFF', idx}
+
+/* ---------- Helpers ---------- */
+function escapeHtml(str){ return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escapeAttr(str){ return String(str).replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
+function groupColor(code){
+  const idx = GROUP_CODES.indexOf(code);
+  const hue = Math.round(idx * (360/17));
+  return `hsl(${hue} 60% 50%)`;
+}
+function sameLoc(a,b){ return a && b && a.col===b.col && a.idx===b.idx; }
+function getArray(col){
+  const g = activeGroup();
+  if(col==='L') return g.mainL;
+  if(col==='R') return g.mainR;
+  return g.offline;
+}
+function getCell(loc){ return getArray(loc.col)[loc.idx]; }
+let toastTimer=null;
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove('show'), 2400);
+}
+function pad(n){ return String(n).padStart(2,'0'); }
+
+/* ---------- Render: group tabs ---------- */
+function renderTabs(){
+  const bar = document.getElementById('tabsBar');
+  bar.innerHTML = state.groups.map(g=>`
+    <button class="tab ${g.code===state.activeCode?'active':''}" data-action="select-group" data-code="${g.code}">
+      <span class="dot-row"><span class="dot" style="background:${groupColor(g.code)}"></span><span class="code">${g.code}</span></span>
+      <span class="sty">${g.style ? escapeHtml(g.style) : t('unsetStyle')}</span>
+    </button>
+  `).join('');
+}
+
+/* ---------- Render: station pool (active group only) ---------- */
+function renderStationPool(){
+  const g = activeGroup();
+  document.getElementById('sidebarGroupCode').textContent = g.code;
+  const list = document.getElementById('stationPoolList');
+  if(g.stations.length===0){
+    list.innerHTML = `<div class="empty-note">${t('emptyStationNote')}</div>`;
+    return;
+  }
+  list.innerHTML = g.stations.map(s=>`
+    <div class="chip chip-station" data-kind="station" data-name="${escapeAttr(s.name)}" data-id="${s.id}">
+      <span class="chip-type ${s.type}">${s.type==='offline'? t('chipTypeOffline') : t('chipTypeMain')}</span>
+      <span class="chip-name" title="${escapeAttr(s.name)}">${escapeHtml(s.name)}</span>
+      <button class="mini-x" data-action="toggle-station-type" data-id="${s.id}" title="${t('toggleTypeTitle')}">⇄</button>
+      <button class="mini-x" data-action="remove-station-pool" data-id="${s.id}" title="${t('deleteTitle')}">×</button>
+    </div>
+  `).join('');
+}
+
+/* ---------- Render: canvas header (only on group switch) ---------- */
+function renderCanvasHead(){
+  const g = activeGroup();
+  document.getElementById('headGroupCode').textContent = g.code;
+  const styleInput = document.getElementById('styleMainInput');
+  if(document.activeElement !== styleInput){
+    styleInput.value = g.style || '';
+  }
+}
+
+/* ---------- Render: floor block (three independent, freely reorderable columns) ---------- */
+function slotHTML(cellObj, idx, locStr){
+  const name = cellObj.stations[idx];
+  if(name){
+    return `
+      <div class="cell-station" data-kind="station-in-cell" data-loc="${locStr}" data-idx="${idx}">
+        <span title="${escapeAttr(name)}">${escapeHtml(name)}</span>
+        <button class="mini-x" data-clear="station" data-loc="${locStr}" data-idx="${idx}" title="${t('removeStationTitle')}">×</button>
+      </div>`;
+  }
+  if(idx === cellObj.stations.length){
+    const g = activeGroup();
+    const options = g.stations.map(s=>`<option value="${escapeAttr(s.name)}">${escapeHtml(s.name)}</option>`).join('');
+    return `
+      <select class="slot-select" data-loc="${locStr}">
+        <option value="">${idx===0 ? t('slotEmptyFirst') : t('slotEmptySecond')}</option>
+        ${options}
+      </select>`;
+  }
+  return `<div class="cell-slot-empty">${t('slotEmptySecond')}</div>`;
+}
+
+function cellHTML(loc, cellObj, label){
+  const filled = cellObj.stations.length > 0;
+  const selected = sameLoc(selectedLoc, loc);
+  const locStr = escapeAttr(JSON.stringify(loc));
+  const accent = loc.col === 'OFF' ? 'var(--off-accent)' : 'var(--line-accent)';
+  return `
+    <div class="cell ${selected?'selected':''} ${filled?'filled':''}"
+         data-loc="${locStr}"
+         style="--cell-accent:${accent};" tabindex="0">
+      <div class="cell-top">${label}</div>
+      ${slotHTML(cellObj, 0, locStr)}
+      ${slotHTML(cellObj, 1, locStr)}
+    </div>`;
+}
+
+function labelFor(col, idx){
+  if(col==='L') return 'L'+pad(idx+1);
+  if(col==='R') return 'R'+pad(idx+1);
+  return t('offlineLabelPrefix')+pad(idx+1);
+}
+
+function colHTML(col, arr){
+  return arr.map((cell, idx)=>{
+    const loc = {col, idx};
+    return `
+      <div class="pos-row" data-col="${col}" data-idx="${idx}">
+        ${cellHTML(loc, cell, labelFor(col, idx))}
+        <button class="row-remove" data-action="remove-position" data-col="${col}" data-idx="${idx}" title="${t('removePositionTitle')}">×</button>
+      </div>`;
+  }).join('');
+}
+
+function renderFloor(){
+  const g = activeGroup();
+  const container = document.getElementById('floorBlock');
+
+  container.innerHTML = `
+    <div class="main-section">
+      <div class="zone-label main"><span class="swatch"></span>${t('mainSectionL')}</div>
+      <div class="rows-wrap">${colHTML('L', g.mainL)}</div>
+      <button class="add-row-btn" data-action="add-position" data-col="L">${t('addPositionL')}</button>
+    </div>
+    <div class="main-section">
+      <div class="zone-label main"><span class="swatch"></span>${t('mainSectionR')}</div>
+      <div class="rows-wrap">${colHTML('R', g.mainR)}</div>
+      <button class="add-row-btn" data-action="add-position" data-col="R">${t('addPositionR')}</button>
+    </div>
+    <div class="offline-section">
+      <div class="zone-label off"><span class="swatch"></span>${t('offlineSectionTitle')}</div>
+      <div class="rows-wrap">${colHTML('OFF', g.offline)}</div>
+      <button class="add-row-btn" data-action="add-position" data-col="OFF">${t('addPositionOff')}</button>
+    </div>`;
+}
+
+/* ---------- Overview view (reads live state directly, no import needed) ---------- */
+function ovBlockHTML(code, col, idx, cell){
+  const filled = cell && cell.stations && cell.stations.length>0;
+  const label = labelFor(col, idx);
+  const stations = (cell && cell.stations) ? cell.stations : [];
+  return `<div class="ov-block ${filled?'ov-filled':''}"
+    data-code="${escapeAttr(code)}" data-col="${col}" data-idx="${idx}" data-label="${escapeAttr(label)}"
+    data-stations='${escapeAttr(JSON.stringify(stations))}'>${label}</div>`;
+}
+function ovMiniColHTML(code, col, arr, labelKey){
+  if(!arr || arr.length===0){
+    return `<div class="mini-col"><div class="mini-col-empty-note">${t('noPositions')}</div><div class="mini-col-label">${t(labelKey)}</div></div>`;
+  }
+  const blocks = arr.map((cell, idx)=>ovBlockHTML(code, col, idx, cell)).join('');
+  return `<div class="mini-col">${blocks}<div class="mini-col-label">${t(labelKey)}</div></div>`;
+}
+function renderLegend(){
+  document.getElementById('legendBar').innerHTML = `
+    <span class="sw"><span class="box filled"></span>${t('legendFilled')}</span>
+    <span class="sw"><span class="box empty"></span>${t('legendEmpty')}</span>
+    <span class="sw">${t('legendClick')}</span>`;
+}
+function renderOverviewView(){
+  renderLegend();
+  const grid = document.getElementById('overviewGrid');
+  grid.innerHTML = state.groups.map(g=>{
+    const styleText = g.style ? escapeHtml(g.style) : t('unsetStyle');
+    return `
+      <div class="group-card" data-jump-code="${escapeAttr(g.code)}">
+        <div class="group-card-head">
+          <span class="code">${escapeHtml(g.code)}</span>
+          <span class="style" title="${escapeAttr(g.style||'')}">${styleText}</span>
+        </div>
+        <div class="mini-cols">
+          ${ovMiniColHTML(g.code, 'L', g.mainL, 'colL')}
+          ${ovMiniColHTML(g.code, 'R', g.mainR, 'colR')}
+          ${ovMiniColHTML(g.code, 'OFF', g.offline, 'colOff')}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function showPositionDetail(code, col, idx, label, stations){
+  const box = document.getElementById('modalBox');
+  const stationHtml = stations.length
+    ? stations.map(s=>`<div class="station-line">${escapeHtml(s)}</div>`).join('')
+    : `<div class="station-line" style="color:var(--text-dim); font-style:italic;">${t('modalEmpty')}</div>`;
+  box.innerHTML = `
+    <h3 class="mono">${escapeHtml(code)} · ${escapeHtml(label)}</h3>
+    <div class="detail-label">${t('modalStationLabel')}</div>
+    ${stationHtml}
+    <div class="modal-actions">
+      <button class="btn" id="modalCloseBtn">${t('modalClose')}</button>
+      <button class="btn primary" id="modalGoToEditBtn">${t('goToEdit')}</button>
+    </div>`;
+  document.getElementById('modalBackdrop').classList.add('show');
+  document.getElementById('modalCloseBtn').onclick = closeModal;
+  document.getElementById('modalGoToEditBtn').onclick = ()=>{
+    closeModal();
+    switchGroup(code);
+    selectedLoc = {col, idx};
+    renderFloor();
+    switchView('editor');
+  };
+}
+
+/* ---------- View switching ---------- */
+let currentView = 'editor';
+function switchView(view){
+  currentView = view;
+  document.getElementById('editorView').style.display = view==='editor' ? '' : 'none';
+  document.getElementById('overviewView').style.display = view==='overview' ? '' : 'none';
+  document.getElementById('viewTabEditor').classList.toggle('active', view==='editor');
+  document.getElementById('viewTabOverview').classList.toggle('active', view==='overview');
+  if(view==='overview') renderOverviewView();
+}
+
+/* ---------- Actions ---------- */
+function parseStations(){
+  const g = activeGroup();
+  const ta = document.getElementById('stationInput');
+  const raw = ta.value;
+  if(!raw.trim()){ toast(t('toastNeedPasteFirst')); return; }
+  let added = 0;
+  raw.split('\n').forEach(line=>{
+    if(!line.trim()) return;
+    if(line.includes('\t')){
+      const parts = line.split('\t');
+      const name = (parts[0]||'').trim();
+      const typeRaw = (parts[1]||'').trim();
+      if(!name) return;
+      g.stations.push({id:genId(), name, type: (typeRaw.includes('外') || /ngoai|ngoài/i.test(typeRaw)) ? 'offline' : 'main'});
+      added++;
+    } else {
+      line.split(/[,、;]/).forEach(part=>{
+        const name = part.trim();
+        if(name){ g.stations.push({id:genId(), name, type:'main'}); added++; }
+      });
+    }
+  });
+  ta.value = '';
+  renderStationPool();
+  renderFloor();
+  scheduleSave();
+  toast(added > 0 ? t('toastAddedStations', {code:g.code, n:added}) : t('toastNoValidStations'));
+}
+
+function addSingleStation(){
+  const g = activeGroup();
+  const input = document.getElementById('singleStationInput');
+  const name = input.value.trim();
+  if(!name){ toast(t('toastNeedName')); return; }
+  g.stations.push({id:genId(), name, type:'main'});
+  input.value = '';
+  renderStationPool();
+  renderFloor();
+  scheduleSave();
+}
+
+function switchGroup(code){
+  state.activeCode = code;
+  selectedLoc = null;
+  document.body.classList.remove('sidebar-open');
+  if(typeof updateSidebarToggleLabel === 'function') updateSidebarToggleLabel();
+  renderTabs();
+  renderStationPool();
+  renderCanvasHead();
+  renderFloor();
+}
+
+function resetAll(){
+  state = { groups: GROUP_CODES.map(makeGroup), activeCode:'C17' };
+  selectedLoc = null;
+  renderTabs();
+  renderStationPool();
+  renderCanvasHead();
+  renderFloor();
+  scheduleSave();
+  closeModal();
+  toast(t('toastResetDone'));
+}
+
+function handleAction(action, ds){
+  switch(action){
+    case 'select-group': switchGroup(ds.code); break;
+    case 'parse-stations': parseStations(); break;
+    case 'add-single-station': addSingleStation(); break;
+    case 'clear-pool':
+      activeGroup().stations = [];
+      renderStationPool();
+      renderFloor();
+      scheduleSave();
+      break;
+    case 'remove-station-pool': {
+      const g = activeGroup();
+      g.stations = g.stations.filter(s=>s.id!==ds.id);
+      renderStationPool();
+      renderFloor();
+      scheduleSave();
+      break;
+    }
+    case 'toggle-station-type': {
+      const g = activeGroup();
+      const s = g.stations.find(s=>s.id===ds.id);
+      if(s) s.type = s.type==='main' ? 'offline' : 'main';
+      renderStationPool();
+      scheduleSave();
+      break;
+    }
+    case 'add-position':
+      getArray(ds.col).push(emptyCell());
+      renderFloor();
+      scheduleSave();
+      break;
+    case 'remove-position':
+      getArray(ds.col).splice(+ds.idx, 1);
+      selectedLoc = null;
+      renderFloor();
+      scheduleSave();
+      break;
+    case 'reset-all':
+      confirmModal(t('confirmResetMessage'), resetAll);
+      break;
+    case 'export-config': openExportModal(); break;
+    case 'import-config': openImportModal(); break;
+  }
+}
+
+/* ---------- Modal ---------- */
+function closeModal(){
+  document.getElementById('modalBackdrop').classList.remove('show');
+  document.getElementById('modalBox').innerHTML = '';
+}
+function confirmModal(message, onConfirm){
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `
+    <h3>${t('confirmTitle')}</h3>
+    <p>${escapeHtml(message)}</p>
+    <div class="modal-actions">
+      <button class="btn" id="modalCancel">${t('confirmCancel')}</button>
+      <button class="btn danger-outline" id="modalOk">${t('confirmOk')}</button>
+    </div>`;
+  document.getElementById('modalBackdrop').classList.add('show');
+  document.getElementById('modalCancel').onclick = closeModal;
+  document.getElementById('modalOk').onclick = onConfirm;
+}
+function openExportModal(){
+  const data = JSON.stringify({groups: state.groups, activeCode: state.activeCode}, null, 2);
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `
+    <h3>${t('exportModalTitle')}</h3>
+    <p>${t('exportModalDesc')}</p>
+    <textarea id="exportArea" readonly>${escapeHtml(data)}</textarea>
+    <div class="modal-actions">
+      <button class="btn" id="modalCancel">${t('exportCloseBtn')}</button>
+      <button class="btn primary" id="copyBtn">${t('exportCopyBtn')}</button>
+    </div>`;
+  document.getElementById('modalBackdrop').classList.add('show');
+  document.getElementById('modalCancel').onclick = closeModal;
+  document.getElementById('copyBtn').onclick = async ()=>{
+    const ta = document.getElementById('exportArea');
+    try{ await navigator.clipboard.writeText(data); toast(t('toastCopySuccess')); }
+    catch(e){ ta.select(); toast(t('toastCopyManual')); }
+  };
+}
+function openImportModal(){
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `
+    <h3>${t('importModalTitle')}</h3>
+    <p>${t('importModalDesc')}</p>
+    <textarea id="importArea" placeholder="${escapeAttr(t('importPlaceholder'))}"></textarea>
+    <div class="modal-actions">
+      <button class="btn" id="modalCancel">${t('importCancelBtn')}</button>
+      <button class="btn primary" id="modalImportOk">${t('importOkBtn')}</button>
+    </div>`;
+  document.getElementById('modalBackdrop').classList.add('show');
+  document.getElementById('modalCancel').onclick = closeModal;
+  document.getElementById('modalImportOk').onclick = ()=>{
+    const val = document.getElementById('importArea').value;
+    try{
+      const obj = JSON.parse(val);
+      if(obj.groups && Array.isArray(obj.groups)) state.groups = obj.groups;
+      if(obj.activeCode) state.activeCode = obj.activeCode;
+      selectedLoc = null;
+      renderTabs(); renderStationPool(); renderCanvasHead(); renderFloor();
+      scheduleSave();
+      closeModal();
+      toast(t('toastImportSuccess'));
+    }catch(err){ toast(t('toastImportError')); }
+  };
+}
+
+/* ---------- Global event delegation ---------- */
+document.addEventListener('click', (e)=>{
+  if(suppressClick){ suppressClick = false; return; }
+  if(e.target.tagName === 'SELECT') return;
+  if(e.target.id === 'modalBackdrop'){ closeModal(); return; }
+
+  const clearBtn = e.target.closest('[data-clear]');
+  if(clearBtn){
+    const loc = JSON.parse(clearBtn.dataset.loc);
+    const idx = +clearBtn.dataset.idx;
+    getCell(loc).stations.splice(idx, 1);
+    renderFloor();
+    scheduleSave();
+    return;
+  }
+
+  const actionEl = e.target.closest('[data-action]');
+  if(actionEl){ handleAction(actionEl.dataset.action, actionEl.dataset); return; }
+
+  const stationChip = e.target.closest('.chip-station');
+  if(stationChip){
+    if(!selectedLoc){ toast(t('toastNeedSelectCell')); return; }
+    const cellObj = getCell(selectedLoc);
+    const name = stationChip.dataset.name;
+    if(cellObj.stations.length >= MAX_PER_CELL){ toast(t('toastMaxReached')); return; }
+    if(cellObj.stations.includes(name)){ toast(t('toastDuplicate')); return; }
+    cellObj.stations.push(name);
+    renderFloor();
+    scheduleSave();
+    return;
+  }
+
+  const placedStation = e.target.closest('.cell-station');
+  if(placedStation && !e.target.closest('button')){
+    const nameSpan = placedStation.querySelector('span');
+    if(nameSpan) toast(nameSpan.getAttribute('title') || nameSpan.textContent);
+    return;
+  }
+
+  const cellEl = e.target.closest('.cell');
+  if(cellEl){
+    const loc = JSON.parse(cellEl.dataset.loc);
+    selectedLoc = sameLoc(selectedLoc, loc) ? null : loc;
+    renderFloor();
+    return;
+  }
+});
+
+document.addEventListener('input', (e)=>{
+  if(e.target.id === 'styleMainInput'){
+    activeGroup().style = e.target.value;
+    renderTabs();
+    scheduleSave();
+    return;
+  }
+});
+
+document.addEventListener('change', (e)=>{
+  if(e.target.classList.contains('slot-select')){
+    const name = e.target.value;
+    if(!name) return;
+    const loc = JSON.parse(e.target.dataset.loc);
+    const cellObj = getCell(loc);
+    if(cellObj.stations.length >= MAX_PER_CELL){ toast(t('toastMaxReached')); renderFloor(); return; }
+    if(cellObj.stations.includes(name)){ toast(t('toastDuplicate')); renderFloor(); return; }
+    cellObj.stations.push(name);
+    renderFloor();
+    scheduleSave();
+  }
+});
+
+/* ---------- Pointer-based drag & drop (works with mouse, touch, and pen) ---------- */
+function performDrop(payload, loc){
+  const cellObj = getCell(loc);
+  if(payload.kind === 'station'){
+    if(cellObj.stations.length >= MAX_PER_CELL){ toast(t('toastMaxReached')); return; }
+    if(cellObj.stations.includes(payload.name)){ toast(t('toastDuplicate')); return; }
+    cellObj.stations.push(payload.name);
+  } else if(payload.kind === 'station-in-cell'){
+    if(sameLoc(payload.loc, loc)) return;
+    if(cellObj.stations.length >= MAX_PER_CELL){ toast(t('toastTargetFull')); return; }
+    const fromObj = getCell(payload.loc);
+    const [moved] = fromObj.stations.splice(payload.idx, 1);
+    if(cellObj.stations.includes(moved)){ fromObj.stations.splice(payload.idx, 0, moved); toast(t('toastTargetDuplicate')); return; }
+    cellObj.stations.push(moved);
+  }
+  renderFloor();
+  scheduleSave();
+}
+
+let dragState = null;
+let suppressClick = false;
+const DRAG_THRESHOLD = 6;
+
+document.addEventListener('pointerdown', (e)=>{
+  if(e.target.closest('button, input, textarea, select')) return;
+
+  const stationInCellEl = e.target.closest('[data-kind="station-in-cell"]');
+  if(stationInCellEl){
+    dragState = {
+      payload: {kind:'station-in-cell', loc: JSON.parse(stationInCellEl.dataset.loc), idx: +stationInCellEl.dataset.idx},
+      sourceEl: stationInCellEl, startX: e.clientX, startY: e.clientY, dragging:false
+    };
+    return;
+  }
+  const poolChip = e.target.closest('[data-kind="station"]');
+  if(poolChip){
+    dragState = {
+      payload: {kind:'station', name: poolChip.dataset.name},
+      sourceEl: poolChip, startX: e.clientX, startY: e.clientY, dragging:false
+    };
+    return;
+  }
+  const cellEl = e.target.closest('.cell');
+  if(cellEl){
+    const loc = JSON.parse(cellEl.dataset.loc);
+    dragState = {
+      payload: {kind:'position', col: loc.col, idx: loc.idx},
+      sourceEl: cellEl, startX: e.clientX, startY: e.clientY, dragging:false
+    };
+    return;
+  }
+});
+
+let lastClientX = 0, lastClientY = 0;
+
+document.addEventListener('pointermove', (e)=>{
+  if(!dragState) return;
+  lastClientX = e.clientX; lastClientY = e.clientY;
+  const dx = e.clientX - dragState.startX, dy = e.clientY - dragState.startY;
+  if(!dragState.dragging){
+    if(Math.hypot(dx,dy) < DRAG_THRESHOLD) return;
+    dragState.dragging = true;
+    const rect = dragState.sourceEl.getBoundingClientRect();
+    const ghost = dragState.sourceEl.cloneNode(true);
+    ghost.className = dragState.sourceEl.className + ' drag-ghost';
+    ghost.style.width = rect.width + 'px';
+    ghost.style.left = rect.left + 'px';
+    ghost.style.top = rect.top + 'px';
+    document.body.appendChild(ghost);
+    dragState.ghostEl = ghost;
+    dragState.offsetX = dragState.startX - rect.left;
+    dragState.offsetY = dragState.startY - rect.top;
+    dragState.sourceEl.classList.add('dragging-source');
+  }
+  updateDragTargeting(e.clientX, e.clientY);
+  maybeAutoScroll(e.clientY);
+  e.preventDefault();
+});
+
+function updateDragTargeting(clientX, clientY){
+  if(!dragState || !dragState.dragging) return;
+  if(dragState.ghostEl){
+    dragState.ghostEl.style.left = (clientX - dragState.offsetX) + 'px';
+    dragState.ghostEl.style.top = (clientY - dragState.offsetY) + 'px';
+    dragState.ghostEl.style.display = 'none';
+  }
+  const under = document.elementFromPoint(clientX, clientY);
+  if(dragState.ghostEl) dragState.ghostEl.style.display = '';
+  const isPositionDrag = dragState.payload.kind === 'position';
+
+  if(isPositionDrag){
+    const target = under ? under.closest('.pos-row') : null;
+    document.querySelectorAll('.pos-row.insert-before, .pos-row.insert-after').forEach(r=>{ if(r!==target) r.classList.remove('insert-before','insert-after'); });
+    if(target){
+      const isOwnSlot = target.dataset.col === dragState.payload.col && +target.dataset.idx === dragState.payload.idx;
+      if(isOwnSlot){
+        target.classList.remove('insert-before','insert-after');
+      } else {
+        const before = isPointerInUpperHalf(target, clientY);
+        target.classList.toggle('insert-before', before);
+        target.classList.toggle('insert-after', !before);
+      }
+    }
+  } else {
+    const target = under ? under.closest('.cell') : null;
+    document.querySelectorAll('.cell.drag-over').forEach(c=>{ if(c!==target) c.classList.remove('drag-over'); });
+    if(target) target.classList.add('drag-over');
+  }
+}
+
+/* Auto-scroll the page while dragging near the top/bottom edge of the screen,
+   so positions further up/down a column can be reached without releasing the drag. */
+let autoScrollDir = 0;
+let autoScrollInterval = null;
+function maybeAutoScroll(clientY){
+  const threshold = 70;
+  let dir = 0;
+  if(clientY < threshold) dir = -1;
+  else if(clientY > window.innerHeight - threshold) dir = 1;
+  if(dir === autoScrollDir) return;
+  autoScrollDir = dir;
+  if(autoScrollInterval){ clearInterval(autoScrollInterval); autoScrollInterval = null; }
+  if(dir !== 0){
+    autoScrollInterval = setInterval(()=>{
+      window.scrollBy(0, dir*14);
+      updateDragTargeting(lastClientX, lastClientY);
+    }, 16);
+  }
+}
+function stopAutoScroll(){
+  if(autoScrollInterval){ clearInterval(autoScrollInterval); autoScrollInterval = null; }
+  autoScrollDir = 0;
+}
+
+function isPointerInUpperHalf(el, clientY){
+  const rect = el.getBoundingClientRect();
+  return clientY < (rect.top + rect.height/2);
+}
+
+function movePosition(fromCol, fromIdx, toCol, toIdx){
+  if(fromCol === toCol && fromIdx === toIdx) return;
+  const fromArr = getArray(fromCol);
+  const [item] = fromArr.splice(fromIdx, 1);
+  const toArr = getArray(toCol);
+  const insertAt = Math.min(toIdx, toArr.length);
+  toArr.splice(insertAt, 0, item);
+}
+
+function endDrag(e){
+  if(!dragState) return;
+  stopAutoScroll();
+  const wasDragging = dragState.dragging;
+  if(dragState.ghostEl) dragState.ghostEl.remove();
+  if(dragState.sourceEl) dragState.sourceEl.classList.remove('dragging-source');
+  document.querySelectorAll('.cell.drag-over, .pos-row.insert-before, .pos-row.insert-after').forEach(c=>c.classList.remove('drag-over','insert-before','insert-after'));
+
+  if(wasDragging){
+    suppressClick = true;
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const payload = dragState.payload;
+
+    if(payload.kind === 'position'){
+      const target = under ? under.closest('.pos-row') : null;
+      if(target){
+        const rawCol = target.dataset.col, rawIdx = +target.dataset.idx;
+        if(!(rawCol === payload.col && rawIdx === payload.idx)){
+          const before = isPointerInUpperHalf(target, e.clientY);
+          const sameCol = rawCol === payload.col;
+          const targetIdxAfterRemoval = (sameCol && payload.idx < rawIdx) ? rawIdx - 1 : rawIdx;
+          const toIdx = before ? targetIdxAfterRemoval + 1 : targetIdxAfterRemoval;
+          movePosition(payload.col, payload.idx, rawCol, toIdx);
+          selectedLoc = null;
+        }
+        renderFloor();
+        scheduleSave();
+      }
+    } else {
+      const cell = under ? under.closest('.cell') : null;
+      if(cell){
+        const loc = JSON.parse(cell.dataset.loc);
+        performDrop(payload, loc);
+      }
+    }
+  }
+  dragState = null;
+}
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
+
+/* ---------- Mobile sidebar toggle ---------- */
+const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
+function updateSidebarToggleLabel(){
+  const open = document.body.classList.contains('sidebar-open');
+  sidebarToggleBtn.textContent = open ? t('sidebarToggleClose') : t('sidebarToggleOpen');
+}
+sidebarToggleBtn.addEventListener('click', ()=>{
+  document.body.classList.toggle('sidebar-open');
+  updateSidebarToggleLabel();
+});
+
+/* ---------- Language toggle ---------- */
+const langToggleBtn = document.getElementById('langToggleBtn');
+function updateLangToggleLabel(){
+  langToggleBtn.textContent = currentLang === 'zh' ? translations.zh.langToggle : translations.vi.langToggle;
+}
+langToggleBtn.addEventListener('click', ()=>{
+  currentLang = currentLang === 'zh' ? 'vi' : 'zh';
+  applyI18n();
+  updateLangToggleLabel();
+  updateSidebarToggleLabel();
+  if(typeof updateSyncStatusUI === 'function') updateSyncStatusUI();
+  renderTabs();
+  renderStationPool();
+  renderFloor();
+  if(currentView === 'overview') renderOverviewView();
+});
+
+/* ---------- View switch tabs ---------- */
+document.getElementById('viewTabEditor').addEventListener('click', ()=>switchView('editor'));
+document.getElementById('viewTabOverview').addEventListener('click', ()=>switchView('overview'));
+
+document.getElementById('overviewGrid').addEventListener('click', (e)=>{
+  const block = e.target.closest('.ov-block');
+  if(block){
+    const code = block.dataset.code;
+    const col = block.dataset.col;
+    const idx = +block.dataset.idx;
+    const label = block.dataset.label;
+    let stations = [];
+    try{ stations = JSON.parse(block.dataset.stations); }catch(err){}
+    showPositionDetail(code, col, idx, label, stations);
+    return;
+  }
+});
+
+/* ---------- Firebase realtime sync ---------- */
+let syncState = 'connecting'; // 'connecting' | 'ok' | 'err'
+function updateSyncStatusUI(){
+  const el = document.getElementById('syncStatus');
+  if(!el) return;
+  el.className = 'sync-status' + (syncState==='ok' ? ' ok' : syncState==='err' ? ' err' : '');
+  const txt = el.querySelector('.txt');
+  if(txt) txt.textContent = syncState==='ok' ? t('syncOk') : syncState==='err' ? t('syncErr') : t('syncConnecting');
+}
+
+let saveTimer = null;
+function scheduleSave(){
+  if(!window.__fbSave) return; // Firebase not configured yet
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(()=>{
+    window.__fbSave(state.groups)
+      .then(()=>{ syncState='ok'; updateSyncStatusUI(); toast(t('toastSaveOk')); })
+      .catch((err)=>{ syncState='err'; updateSyncStatusUI(); toast(t('toastSaveErrPrefix') + (err && err.message ? err.message : String(err))); });
+  }, 400);
+}
+
+function saveNow(){
+  if(!window.__fbSave){
+    toast(t('toastSaveNotConfigured'));
+    syncState = 'err';
+    updateSyncStatusUI();
+    return;
+  }
+  clearTimeout(saveTimer);
+  window.__fbSave(state.groups)
+    .then(()=>{
+      syncState = 'ok';
+      updateSyncStatusUI();
+      toast(t('toastSaveOk'));
+    })
+    .catch((err)=>{
+      syncState = 'err';
+      updateSyncStatusUI();
+      toast(t('toastSaveErrPrefix') + (err && err.message ? err.message : String(err)));
+    });
+}
+document.getElementById('saveNowBtn').addEventListener('click', saveNow);
+
+let fbGotFirstSnapshot = false;
+window.__fbOnSnapshot = function(data){
+  if(data && Array.isArray(data.groups) && data.groups.length){
+    state.groups = data.groups;
+    if(!state.groups.find(g=>g.code===state.activeCode)){
+      state.activeCode = state.groups[0].code;
+    }
+    renderTabs();
+    renderStationPool();
+    renderCanvasHead();
+    renderFloor();
+    if(currentView === 'overview') renderOverviewView();
+  }
+  // If there's no remote document yet (or it looks empty), do NOT auto-write anything —
+  // that risked overwriting real saved data with a blank default on a slow/transient read.
+  // The document will be created naturally the first time a local edit calls scheduleSave().
+  fbGotFirstSnapshot = true;
+  syncState = 'ok';
+  updateSyncStatusUI();
+};
+window.__fbOnError = function(err){
+  console.error('Firestore error:', err);
+  syncState = 'err';
+  updateSyncStatusUI();
+};
+
+/* ---------- Init ---------- */
+applyI18n();
+updateSidebarToggleLabel();
+updateLangToggleLabel();
+updateSyncStatusUI();
+renderTabs();
+renderStationPool();
+renderCanvasHead();
+renderFloor();
+</script>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-app.js";
+  import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAbpxj3iMQj7ek3u8otCD8KniysfjLmMDA",
+    authDomain: "ie-layout-test.firebaseapp.com",
+    projectId: "ie-layout-test",
+    storageBucket: "ie-layout-test.firebasestorage.app",
+    messagingSenderId: "402905118613",
+    appId: "1:402905118613:web:4d8da38380c057f2e3689c",
+    measurementId: "G-L5MDEYQ9G9"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const stateDocRef = doc(db, "layoutTool", "main");
+
+  window.__fbSave = function(groups){
+    return setDoc(stateDocRef, { groups, updatedAt: Date.now() });
+  };
+
+  onSnapshot(stateDocRef, (snap)=>{
+    if(window.__fbOnSnapshot) window.__fbOnSnapshot(snap.exists() ? snap.data() : null);
+  }, (err)=>{
+    if(window.__fbOnError) window.__fbOnError(err);
+  });
+</script>
+</body>
+</html>
