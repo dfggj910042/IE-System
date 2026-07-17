@@ -87,16 +87,14 @@ input{font-family:inherit;}
 .tab.active{background:var(--accent); border-color:var(--accent);}
 .tab.active .code, .tab.active .sty{color:var(--accent-text);}
 
-.category-tabs{
-  display:flex; gap:8px; padding:10px 24px 0; background:var(--panel);
+.nav-selects{
+  display:flex; gap:8px; padding:10px 24px; background:var(--panel); border-bottom:1px solid var(--border);
 }
-.cat-tab{
+.nav-select{
   border:1px solid var(--border); background:var(--panel-2); color:var(--text);
-  border-radius:8px 8px 0 0; padding:8px 20px; font-size:14px; font-weight:700;
-  font-family:'IBM Plex Mono',monospace; border-bottom:none; transition:background .12s, color .12s;
+  border-radius:8px; padding:8px 12px; font-size:13px; font-weight:600; max-width:100%;
 }
-.cat-tab:hover{border-color:var(--accent);}
-.cat-tab.active{background:var(--accent); color:var(--accent-text); border-color:var(--accent);}
+.nav-select:focus{outline:2px solid var(--accent); outline-offset:1px;}
 
 .layout{ display:grid; grid-template-columns: 280px 1fr; gap:0; min-height: calc(100vh - 150px); }
 .sidebar{
@@ -301,15 +299,16 @@ textarea{
   .topbar{padding:12px 14px 10px; gap:8px;}
   .topbar h1{font-size:16.5px;}
   .topbar .sub{display:none;}
+  .topbar{flex-direction:column; align-items:stretch;}
+  .toolbar{width:100%;}
   .toolbar .btn{padding:9px 12px; font-size:12.5px;}
 
   .sidebar-toggle{
     display:inline-flex; align-items:center; gap:6px; margin:8px 14px 0;
   }
 
-  .tabs-bar{padding:8px 12px; gap:5px;}
-  .tab{padding:8px 10px; min-width:64px;}
-  .tab .sty{max-width:60px;}
+  .nav-selects{padding:8px 12px; gap:6px; flex-wrap:wrap;}
+  .nav-select{padding:8px 10px; font-size:12.5px; flex:1 1 auto; min-width:0;}
 
   .layout{grid-template-columns:1fr;}
   .sidebar{
@@ -375,8 +374,10 @@ textarea{
 <div id="editorView">
   <button class="btn sidebar-toggle" id="sidebarToggleBtn">☰ 工段清單</button>
 
-  <nav class="category-tabs" id="categoryTabsBar"></nav>
-  <nav class="tabs-bar" id="tabsBar"></nav>
+  <div class="nav-selects">
+    <select id="categorySelect" class="nav-select"></select>
+    <select id="groupSelect" class="nav-select" style="flex:1;"></select>
+  </div>
 
   <div class="layout">
     <aside class="sidebar">
@@ -417,8 +418,8 @@ textarea{
         </div>
         <div class="style-field">
           <label for="styleMainInput" data-i18n="styleFieldLabel">生產款式</label>
-          <input type="text" id="styleMainInput" class="style-main-input" list="styleTemplateList" data-i18n-placeholder="styleInputPlaceholder" placeholder="輸入此組別目前生產的款式...">
-          <datalist id="styleTemplateList"></datalist>        </div>
+          <select id="styleMainInput" class="style-main-input"></select>
+        </div>
         <button class="btn primary" id="exportExcelBtn" data-i18n="btnExportExcel">匯出 Excel</button>
       </div>
       <div class="floor-block" id="floorBlock"></div>
@@ -427,7 +428,9 @@ textarea{
 </div>
 
 <div id="overviewView" style="display:none;">
-  <nav class="category-tabs" id="overviewCategoryTabsBar"></nav>
+  <div class="nav-selects">
+    <select id="overviewCategorySelect" class="nav-select"></select>
+  </div>
   <div class="legend" id="legendBar"></div>
   <div class="overview-grid" id="overviewGrid"></div>
 </div>
@@ -788,23 +791,20 @@ function pad(n){ return String(n).padStart(2,'0'); }
 
 function renderCategoryTabs(){
   const cats = getCategories();
-  const html = cats.map(cat=>`
-    <button class="cat-tab ${cat===activeCategory?'active':''}" data-action="select-category" data-cat="${cat}">${escapeHtml(cat)}</button>
-  `).join('');
-  const bar1 = document.getElementById('categoryTabsBar');
-  const bar2 = document.getElementById('overviewCategoryTabsBar');
-  if(bar1) bar1.innerHTML = html;
-  if(bar2) bar2.innerHTML = html;
+  const optionsHtml = cats.map(cat=>`<option value="${escapeAttr(cat)}" ${cat===activeCategory?'selected':''}>${escapeHtml(cat)}</option>`).join('');
+  const sel1 = document.getElementById('categorySelect');
+  const sel2 = document.getElementById('overviewCategorySelect');
+  if(sel1) sel1.innerHTML = optionsHtml;
+  if(sel2) sel2.innerHTML = optionsHtml;
 }
 
 function renderTabs(){
-  const bar = document.getElementById('tabsBar');
-  bar.innerHTML = state.groups.filter(g=>categoryOf(g.code)===activeCategory).map(g=>`
-    <button class="tab ${g.code===state.activeCode?'active':''}" data-action="select-group" data-code="${g.code}">
-      <span class="dot-row"><span class="dot" style="background:${groupColor(g.code)}"></span><span class="code">${g.code}</span></span>
-      <span class="sty">${g.style ? escapeHtml(g.style) : t('unsetStyle')}</span>
-    </button>
-  `).join('');
+  const sel = document.getElementById('groupSelect');
+  if(!sel) return;
+  sel.innerHTML = state.groups.filter(g=>categoryOf(g.code)===activeCategory).map(g=>{
+    const label = `${g.code} — ${g.style ? g.style : t('unsetStyle')}`;
+    return `<option value="${escapeAttr(g.code)}" ${g.code===state.activeCode?'selected':''}>${escapeHtml(label)}</option>`;
+  }).join('');
 }
 
 function renderStationPool(){
@@ -833,11 +833,6 @@ function renderTemplateSelect(){
     state.templates.map(tpl=>`<option value="${tpl.id}">${escapeHtml(tpl.name)} (${tpl.stations.length})</option>`).join('');
   if(state.templates.find(tpl=>tpl.id===prevValue)) sel.value = prevValue;
   document.getElementById('templateDeleteRow').style.display = sel.value ? '' : 'none';
-
-  const datalist = document.getElementById('styleTemplateList');
-  if(datalist){
-    datalist.innerHTML = state.templates.map(tpl=>`<option value="${escapeAttr(tpl.name)}"></option>`).join('');
-  }
 }
 
 function saveCurrentAsTemplate(){
@@ -858,6 +853,7 @@ function saveCurrentAsTemplate(){
   }
   input.value = '';
   renderTemplateSelect();
+  renderCanvasHead();
   scheduleSave();
 }
 
@@ -887,6 +883,7 @@ function deleteTemplateSelected(){
   confirmModal(t('confirmDeleteTemplateMessage', {name:tpl.name}), ()=>{
     state.templates = state.templates.filter(t2=>t2.id!==tpl.id);
     renderTemplateSelect();
+    renderCanvasHead();
     scheduleSave();
     closeModal();
     toast(t('toastTemplateDeleted'));
@@ -897,9 +894,11 @@ function renderCanvasHead(){
   const g = activeGroup();
   document.getElementById('headGroupCode').textContent = g.code;
   const styleInput = document.getElementById('styleMainInput');
-  if(document.activeElement !== styleInput){
-    styleInput.value = g.style || '';
-  }
+  const names = state.templates.map(tpl=>tpl.name);
+  if(g.style && !names.includes(g.style)) names.unshift(g.style);
+  styleInput.innerHTML = `<option value="">${t('unsetStyle')}</option>` +
+    names.map(name=>`<option value="${escapeAttr(name)}" ${name===g.style?'selected':''}>${escapeHtml(name)}</option>`).join('');
+  if(!g.style) styleInput.value = '';
 }
 
 function findStationByName(name){
@@ -1547,16 +1546,13 @@ document.addEventListener('click', (e)=>{
   }
 });
 
-document.addEventListener('input', (e)=>{
+document.addEventListener('change', (e)=>{
   if(e.target.id === 'styleMainInput'){
     activeGroup().style = e.target.value;
     renderTabs();
     scheduleSave();
     return;
   }
-});
-
-document.addEventListener('change', (e)=>{
   if(e.target.classList.contains('slot-select')){
     const name = e.target.value;
     if(!name) return;
@@ -1863,6 +1859,9 @@ document.getElementById('templateSelect').addEventListener('change', (e)=>{
   document.getElementById('templateDeleteRow').style.display = e.target.value ? '' : 'none';
   if(e.target.value) applyTemplate();
 });
+document.getElementById('categorySelect').addEventListener('change', (e)=> switchCategory(e.target.value));
+document.getElementById('overviewCategorySelect').addEventListener('change', (e)=> switchCategory(e.target.value));
+document.getElementById('groupSelect').addEventListener('change', (e)=> switchGroup(e.target.value));
 applyI18n();
 updateSidebarToggleLabel();
 updateLangToggleLabel();
