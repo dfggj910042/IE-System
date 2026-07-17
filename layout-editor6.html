@@ -256,6 +256,10 @@ textarea{
   overflow-y:auto;
 }
 .modal-box video{max-height:50vh; object-fit:contain;}
+.stopwatch-display{
+  font-family:'IBM Plex Mono',monospace; font-size:42px; font-weight:700; text-align:center;
+  color:var(--accent); padding:16px 0;
+}
 .modal-box h3{margin:0; font-size:15px;}
 .modal-box textarea{min-height:220px; font-size:11.5px;}
 .modal-box p{margin:0; font-size:13px; color:var(--text-dim); line-height:1.6;}
@@ -270,6 +274,26 @@ textarea{
 
 .overview-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:14px;}
 .overview-empty{margin:40px auto; text-align:center; color:var(--text-dim); font-size:13px; max-width:400px; line-height:1.7;}
+
+#timelogContent{padding:16px 24px 32px;}
+.timelog-empty{margin:40px auto; text-align:center; color:var(--text-dim); font-size:13px; max-width:400px; line-height:1.7;}
+.timelog-table{width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow);}
+.timelog-table th{
+  text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-dim);
+  background:var(--panel-2); padding:8px 12px; border-bottom:1px solid var(--border);
+}
+.timelog-table td{padding:8px 12px; font-size:13px; border-bottom:1px solid var(--border-soft); vertical-align:top;}
+.timelog-table tr:last-child td{border-bottom:none;}
+.timelog-station-cell{font-weight:600;}
+.timelog-summary{font-size:11px; color:var(--text-dim); margin-top:2px;}
+.timelog-group-header{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:13px; color:var(--accent); margin:0;}
+.timelog-target-row{display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px;}
+.timelog-target-label{display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-dim);}
+.timelog-target-label input{
+  width:100px; border:1px solid var(--border); background:var(--panel-2); color:var(--text);
+  border-radius:6px; padding:5px 8px; font-size:13px;
+}
+.timelog-group-header:first-child{margin-top:0;}
 
 .group-card{
   background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
@@ -365,6 +389,7 @@ textarea{
     <div class="view-switch">
       <button class="view-tab active" id="viewTabEditor" data-view="editor" data-i18n="viewEditorTab">編排</button>
       <button class="view-tab" id="viewTabOverview" data-view="overview" data-i18n="viewOverviewTab">總覽</button>
+      <button class="view-tab" id="viewTabTimelog" data-view="timelog" data-i18n="viewTimelogTab">工時記錄</button>
     </div>
     <button class="btn" id="langToggleBtn">Tiếng Việt</button>
     <button class="btn danger-outline" data-action="reset-all" data-i18n="btnReset">重置全部</button>
@@ -433,6 +458,15 @@ textarea{
   </div>
   <div class="legend" id="legendBar"></div>
   <div class="overview-grid" id="overviewGrid"></div>
+</div>
+
+<div id="timelogView" style="display:none;">
+  <div class="nav-selects">
+    <select id="timelogCategorySelect" class="nav-select"></select>
+    <select id="timelogGroupSelect" class="nav-select" style="flex:1;"></select>
+    <button class="btn primary" id="exportTimelogExcelBtn" data-i18n="btnExportExcel">匯出 Excel</button>
+  </div>
+  <div id="timelogContent"></div>
 </div>
 
 <div id="toast"></div>
@@ -510,6 +544,22 @@ const translations = {
     offlineLabelPrefix: '外',
     viewEditorTab: '編排',
     viewOverviewTab: '總覽',
+    viewTimelogTab: '工時記錄',
+    timelogEmpty: '這個組別目前還沒有任何錄影的工時紀錄。',
+    timelogColStation: '工段',
+    timelogColWorker: '工號',
+    timelogColSeconds: '秒數',
+    timelogColTime: '記錄時間',
+    timelogAvg: '平均',
+    timelogMin: '最快',
+    timelogMax: '最慢',
+    timelogCount: '筆數',
+    timelogColSeconds120: '秒數+20%',
+    timelogColHourly: '每小時產出',
+    timelogColDaily: '日產出',
+    timelogColBalance: '平衡人數',
+    timelogTargetLabel: '目標：',
+    timelogTargetPlaceholder: '輸入目標',
     legendFilled: '已填入工段',
     legendEmpty: '空位',
     legendClick: '點擊卡片查看詳細內容',
@@ -546,6 +596,12 @@ const translations = {
     videoWorkerIdPlaceholder: '工號',
     videoDurationPlaceholder: '秒數',
     videoRecordedTitle: '已拍攝完成（點擊查看/重新錄）',
+    stopwatchBtnTitle: '碼錶測時',
+    stopwatchStartBtn: '開始計時',
+    stopwatchStopBtn: '停止',
+    stopwatchResetBtn: '重設',
+    stopwatchSaveBtn: '新增紀錄',
+    stopwatchSavedOk: '已新增一筆工時紀錄',
     videoRecordedStatus: '✓ 這個工段已完成拍攝。',
     videoMarkUndoneBtn: '標記為未完成',
     templatePanelTitle: '款式範本庫',
@@ -644,6 +700,22 @@ const translations = {
     offlineLabelPrefix: 'N',
     viewEditorTab: 'Chỉnh sửa',
     viewOverviewTab: 'Tổng quan',
+    viewTimelogTab: 'Nhật ký thời gian',
+    timelogEmpty: 'Tổ này chưa có bản ghi thời gian quay video nào.',
+    timelogColStation: 'Công đoạn',
+    timelogColWorker: 'Mã số CN',
+    timelogColSeconds: 'Số giây',
+    timelogColTime: 'Thời điểm ghi',
+    timelogAvg: 'TB',
+    timelogMin: 'Nhanh nhất',
+    timelogMax: 'Chậm nhất',
+    timelogCount: 'Số lần',
+    timelogColSeconds120: 'Giây +20%',
+    timelogColHourly: 'Sản lượng/giờ',
+    timelogColDaily: 'Sản lượng/ngày',
+    timelogColBalance: 'Nhân lực cân bằng',
+    timelogTargetLabel: 'Mục tiêu:',
+    timelogTargetPlaceholder: 'Nhập mục tiêu',
     legendFilled: 'Đã gán công đoạn',
     legendEmpty: 'Vị trí trống',
     legendClick: 'Nhấn vào thẻ để xem chi tiết',
@@ -680,6 +752,12 @@ const translations = {
     videoWorkerIdPlaceholder: 'Mã số công nhân',
     videoDurationPlaceholder: 'Số giây',
     videoRecordedTitle: 'Đã quay xong (nhấn để xem/quay lại)',
+    stopwatchBtnTitle: 'Bấm giờ thủ công',
+    stopwatchStartBtn: 'Bắt đầu',
+    stopwatchStopBtn: 'Dừng',
+    stopwatchResetBtn: 'Đặt lại',
+    stopwatchSaveBtn: 'Thêm bản ghi',
+    stopwatchSavedOk: 'Đã thêm một bản ghi thời gian',
     videoRecordedStatus: '✓ Công đoạn này đã quay xong.',
     videoMarkUndoneBtn: 'Đánh dấu chưa xong',
     templatePanelTitle: 'Thư viện mẫu mã hàng',
@@ -748,6 +826,7 @@ function makeGroup(code){
     code,
     style: '',
     stations: [],
+    target: null,
     mainL: [ emptyCell(), emptyCell(), emptyCell() ],
     mainR: [ emptyCell(), emptyCell(), emptyCell() ],
     offline: [ emptyCell() ]
@@ -763,6 +842,8 @@ let state = {
 function activeGroup(){ return state.groups.find(g=>g.code===state.activeCode); }
 let selectedLoc = null;
 let activeCategory = categoryOf(state.activeCode);
+let timelogActiveCategory = activeCategory;
+let timelogActiveCode = state.activeCode;
 
 function escapeHtml(str){ return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function escapeAttr(str){ return String(str).replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
@@ -792,10 +873,164 @@ function pad(n){ return String(n).padStart(2,'0'); }
 function renderCategoryTabs(){
   const cats = getCategories();
   const optionsHtml = cats.map(cat=>`<option value="${escapeAttr(cat)}" ${cat===activeCategory?'selected':''}>${escapeHtml(cat)}</option>`).join('');
+  const timelogOptionsHtml = cats.map(cat=>`<option value="${escapeAttr(cat)}" ${cat===timelogActiveCategory?'selected':''}>${escapeHtml(cat)}</option>`).join('');
   const sel1 = document.getElementById('categorySelect');
   const sel2 = document.getElementById('overviewCategorySelect');
+  const sel3 = document.getElementById('timelogCategorySelect');
   if(sel1) sel1.innerHTML = optionsHtml;
   if(sel2) sel2.innerHTML = optionsHtml;
+  if(sel3) sel3.innerHTML = timelogOptionsHtml;
+}
+
+function renderTimelogGroupSelect(){
+  const sel = document.getElementById('timelogGroupSelect');
+  if(!sel) return;
+  sel.innerHTML = state.groups.filter(g=>categoryOf(g.code)===timelogActiveCategory).map(g=>{
+    const label = `${g.code} — ${g.style ? g.style : t('unsetStyle')}`;
+    return `<option value="${escapeAttr(g.code)}" ${g.code===timelogActiveCode?'selected':''}>${escapeHtml(label)}</option>`;
+  }).join('');
+}
+
+function switchTimelogCategory(cat){
+  if(cat === timelogActiveCategory) return;
+  timelogActiveCategory = cat;
+  if(categoryOf(timelogActiveCode) !== cat){
+    const firstInCat = state.groups.find(g=>categoryOf(g.code)===cat);
+    if(firstInCat) timelogActiveCode = firstInCat.code;
+  }
+  renderCategoryTabs();
+  renderTimelogGroupSelect();
+  renderTimeLogView();
+}
+
+function switchTimelogGroup(code){
+  timelogActiveCode = code;
+  renderTimeLogView();
+}
+
+function formatTimelogTimestamp(ms){
+  const d = new Date(ms);
+  const pad2 = (n)=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+}
+
+function computeTimelogRows(g){
+  const recordedStations = g.stations.filter(s=>Array.isArray(s.timeRecords) && s.timeRecords.length > 0);
+  const target = (g.target !== null && g.target !== undefined && g.target !== '') ? Number(g.target) : null;
+  const rows = [];
+  recordedStations.forEach(s=>{
+    const recs = [...s.timeRecords].sort((a,b)=>b.recordedAt - a.recordedAt);
+    const distinctWorkers = new Set(recs.map(r=>r.workerId || '').filter(w=>w)).size || 1;
+    recs.forEach((r, idx)=>{
+      const sec = (typeof r.durationSec === 'number' && !isNaN(r.durationSec)) ? r.durationSec : null;
+      const sec120 = sec !== null ? sec * 1.2 : null;
+      const hourly = sec120 !== null ? 3600 / sec120 : null;
+      const daily = hourly !== null ? hourly * 10 : null;
+      const balance = (target !== null && daily) ? (target / daily * distinctWorkers) : null;
+      rows.push({ stationName: s.name, isFirstOfStation: idx===0, workerId: r.workerId || '', sec, sec120, hourly, daily, balance, dateStr: formatTimelogTimestamp(r.recordedAt) });
+    });
+  });
+  return rows;
+}
+
+function renderTimeLogView(){
+  const content = document.getElementById('timelogContent');
+  if(!content) return;
+  const g = state.groups.find(gr=>gr.code===timelogActiveCode);
+  if(!g){ content.innerHTML = `<div class="timelog-empty">${t('timelogEmpty')}</div>`; return; }
+
+  const targetHeaderHtml = `
+    <div class="timelog-target-row">
+      <span class="timelog-group-header">${escapeHtml(g.code)}${g.style ? ' · '+escapeHtml(g.style) : ''}</span>
+      <label class="timelog-target-label">${t('timelogTargetLabel')}
+        <input type="number" id="timelogTargetInput" min="0" step="1" value="${g.target!==null && g.target!==undefined ? g.target : ''}" placeholder="${escapeAttr(t('timelogTargetPlaceholder'))}">
+      </label>
+    </div>`;
+
+  const rows = computeTimelogRows(g);
+  if(rows.length === 0){
+    content.innerHTML = targetHeaderHtml + `<div class="timelog-empty">${t('timelogEmpty')}</div>`;
+    wireTimelogTargetInput(g);
+    return;
+  }
+
+  const rowsHtml = rows.map(row=>`
+    <tr>
+      <td class="timelog-station-cell">${row.isFirstOfStation ? escapeHtml(row.stationName) : ''}</td>
+      <td>${escapeHtml(row.workerId || '—')}</td>
+      <td>${row.sec !== null ? row.sec + 's' : '—'}</td>
+      <td>${row.sec120 !== null ? row.sec120.toFixed(1) + 's' : '—'}</td>
+      <td>${row.hourly !== null ? row.hourly.toFixed(1) : '—'}</td>
+      <td>${row.daily !== null ? row.daily.toFixed(1) : '—'}</td>
+      <td>${row.balance !== null ? row.balance.toFixed(1) : '—'}</td>
+      <td>${row.dateStr}</td>
+    </tr>`).join('');
+
+  content.innerHTML = targetHeaderHtml + `
+    <table class="timelog-table">
+      <thead>
+        <tr>
+          <th>${t('timelogColStation')}</th>
+          <th>${t('timelogColWorker')}</th>
+          <th>${t('timelogColSeconds')}</th>
+          <th>${t('timelogColSeconds120')}</th>
+          <th>${t('timelogColHourly')}</th>
+          <th>${t('timelogColDaily')}</th>
+          <th>${t('timelogColBalance')}</th>
+          <th>${t('timelogColTime')}</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>`;
+  wireTimelogTargetInput(g);
+}
+
+function exportTimelogToExcel(){
+  if(typeof XLSX === 'undefined'){
+    toast(t('toastExcelNotReady'));
+    return;
+  }
+  const g = state.groups.find(gr=>gr.code===timelogActiveCode);
+  if(!g) return;
+  const dataRows = computeTimelogRows(g);
+  if(dataRows.length === 0){
+    toast(t('timelogEmpty'));
+    return;
+  }
+  const rows = [];
+  rows.push([t('timelogTargetLabel').replace('：','').replace(':',''), g.target ?? '']);
+  rows.push([]);
+  rows.push([t('timelogColStation'), t('timelogColWorker'), t('timelogColSeconds'), t('timelogColSeconds120'), t('timelogColHourly'), t('timelogColDaily'), t('timelogColBalance'), t('timelogColTime')]);
+  dataRows.forEach(row=>{
+    rows.push([
+      row.stationName,
+      row.workerId,
+      row.sec !== null ? row.sec : '',
+      row.sec120 !== null ? Number(row.sec120.toFixed(1)) : '',
+      row.hourly !== null ? Number(row.hourly.toFixed(1)) : '',
+      row.daily !== null ? Number(row.daily.toFixed(1)) : '',
+      row.balance !== null ? Number(row.balance.toFixed(1)) : '',
+      row.dateStr
+    ]);
+  });
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{wch:28},{wch:10},{wch:8},{wch:10},{wch:12},{wch:10},{wch:12},{wch:12}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, t('viewTimelogTab'));
+  const filename = `TIMELOG_${g.code}_${new Date().toISOString().slice(0,10)}.xlsx`;
+  XLSX.writeFile(wb, filename);
+  toast(t('toastExcelOk'));
+}
+
+function wireTimelogTargetInput(g){
+  const input = document.getElementById('timelogTargetInput');
+  if(!input) return;
+  input.addEventListener('change', (e)=>{
+    const val = e.target.value.trim();
+    g.target = val === '' ? null : Number(val);
+    scheduleSave();
+    renderTimeLogView();
+  });
 }
 
 function renderTabs(){
@@ -820,6 +1055,7 @@ function renderStationPool(){
       <span class="chip-type ${s.type}">${s.type==='offline'? t('chipTypeOffline') : t('chipTypeMain')}</span>
       <span class="chip-name" title="${escapeAttr(s.name)}">${escapeHtml(s.name)}</span>
       <button class="mini-x video-btn ${s.recorded ? 'recorded' : ''}" data-action="open-video" data-id="${s.id}" title="${s.recorded ? t('videoRecordedTitle') : t('videoBtnTitle')}">🎥${s.recorded ? '<span class="rec-check">✓</span>' : ''}</button>
+      <button class="mini-x" data-action="open-stopwatch" data-id="${s.id}" title="${t('stopwatchBtnTitle')}">⏱</button>
       <button class="mini-x" data-action="toggle-station-type" data-id="${s.id}" title="${t('toggleTypeTitle')}">⇄</button>
       <button class="mini-x" data-action="remove-station-pool" data-id="${s.id}" title="${t('deleteTitle')}">×</button>
     </div>
@@ -921,10 +1157,14 @@ function slotHTML(cellObj, idx, locStr){
     const videoIcon = stationDef
       ? `<span class="video-indicator ${stationDef.recorded ? 'recorded' : ''}" data-action="open-video" data-id="${stationDef.id}" title="${stationDef.recorded ? t('videoRecordedTitle') : t('videoBtnTitle')}">🎥${stationDef.recorded ? '<span class="rec-check">✓</span>' : ''}</span>`
       : '';
+    const stopwatchIcon = stationDef
+      ? `<span class="video-indicator" data-action="open-stopwatch" data-id="${stationDef.id}" title="${t('stopwatchBtnTitle')}">⏱</span>`
+      : '';
     return `
       <div class="cell-station" data-kind="station-in-cell" data-loc="${locStr}" data-idx="${idx}">
         <span title="${escapeAttr(name)}">${escapeHtml(name)}</span>
         ${videoIcon}
+        ${stopwatchIcon}
         <button class="mini-x" data-clear="station" data-loc="${locStr}" data-idx="${idx}" title="${t('removeStationTitle')}">×</button>
       </div>`;
   }
@@ -1111,8 +1351,11 @@ function showPositionDetail(code, col, idx, label, stations){
         const videoBtn = stationDef
           ? `<button class="mini-x video-btn ${stationDef.recorded ? 'recorded' : ''}" data-ov-video-id="${stationDef.id}" data-ov-video-code="${escapeAttr(code)}" title="${stationDef.recorded ? t('videoRecordedTitle') : t('videoBtnTitle')}">🎥${stationDef.recorded ? '<span class="rec-check">✓</span>' : ''}</button>`
           : '';
+        const stopwatchBtn = stationDef
+          ? `<button class="mini-x" data-ov-stopwatch-id="${stationDef.id}" data-ov-stopwatch-code="${escapeAttr(code)}" title="${t('stopwatchBtnTitle')}">⏱</button>`
+          : '';
         return `<div class="station-line" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-          <span>${escapeHtml(name)}</span>${videoBtn}
+          <span>${escapeHtml(name)}</span><span>${videoBtn}${stopwatchBtn}</span>
         </div>`;
       }).join('')
     : `<div class="station-line" style="color:var(--text-dim); font-style:italic;">${t('modalEmpty')}</div>`;
@@ -1136,6 +1379,9 @@ function showPositionDetail(code, col, idx, label, stations){
   box.querySelectorAll('[data-ov-video-id]').forEach(btn=>{
     btn.onclick = ()=> openVideoModal(btn.dataset.ovVideoId, btn.dataset.ovVideoCode);
   });
+  box.querySelectorAll('[data-ov-stopwatch-id]').forEach(btn=>{
+    btn.onclick = ()=> openStopwatchModal(btn.dataset.ovStopwatchId, btn.dataset.ovStopwatchCode);
+  });
 }
 
 let currentView = 'editor';
@@ -1143,9 +1389,12 @@ function switchView(view){
   currentView = view;
   document.getElementById('editorView').style.display = view==='editor' ? '' : 'none';
   document.getElementById('overviewView').style.display = view==='overview' ? '' : 'none';
+  document.getElementById('timelogView').style.display = view==='timelog' ? '' : 'none';
   document.getElementById('viewTabEditor').classList.toggle('active', view==='editor');
   document.getElementById('viewTabOverview').classList.toggle('active', view==='overview');
+  document.getElementById('viewTabTimelog').classList.toggle('active', view==='timelog');
   if(view==='overview') renderOverviewView();
+  if(view==='timelog'){ renderTimelogGroupSelect(); renderTimeLogView(); }
 }
 
 function stationSortKey(s){
@@ -1300,11 +1549,13 @@ function handleAction(action, ds){
       confirmModal(t('confirmResetMessage'), resetAll);
       break;
     case 'open-video': openVideoModal(ds.id); break;
+    case 'open-stopwatch': openStopwatchModal(ds.id); break;
   }
 }
 
 function closeModal(){
   if(typeof stopCameraStream === 'function') stopCameraStream();
+  if(typeof stopStopwatchInterval === 'function') stopStopwatchInterval();
   document.getElementById('modalBackdrop').classList.remove('show');
   document.getElementById('modalBox').innerHTML = '';
 }
@@ -1496,6 +1747,21 @@ function showRecordedPreview(s, blob, mimeType, groupCode, roughDurationSec){
   });
 }
 
+function addTimeRecord(s, workerId, durationSec){
+  if(!Array.isArray(s.timeRecords)) s.timeRecords = [];
+  const durNum = parseFloat(durationSec);
+  s.timeRecords.push({
+    workerId: (workerId||'').trim(),
+    durationSec: isNaN(durNum) ? null : durNum,
+    recordedAt: Date.now()
+  });
+  renderStationPool();
+  renderFloor();
+  if(currentView === 'overview') renderOverviewView();
+  if(currentView === 'timelog') renderTimeLogView();
+  scheduleSave();
+}
+
 function downloadStationVideo(s, blob, mimeType, groupCode, workerId, durationSec){
   const ext = (mimeType && mimeType.includes('mp4')) ? 'mp4' : 'webm';
   const safeName = s.name.replace(/[\\/:*?"<>|]/g, '_');
@@ -1515,11 +1781,81 @@ function downloadStationVideo(s, blob, mimeType, groupCode, workerId, durationSe
   a.remove();
   setTimeout(()=> URL.revokeObjectURL(url), 4000);
   s.recorded = true;
-  renderStationPool();
-  renderFloor();
-  if(currentView === 'overview') renderOverviewView();
-  scheduleSave();
+  addTimeRecord(s, workerId, durationSec);
   toast(t('videoDownloadOk'));
+}
+
+let stopwatchInterval = null;
+let stopwatchStartedAt = null;
+let stopwatchElapsedSec = null;
+
+function stopStopwatchInterval(){
+  if(stopwatchInterval){ clearInterval(stopwatchInterval); stopwatchInterval = null; }
+}
+
+function openStopwatchModal(stationId, groupCode){
+  const s = getStationById(stationId, groupCode);
+  if(!s) return;
+  stopwatchStartedAt = null;
+  stopwatchElapsedSec = null;
+  document.getElementById('modalBackdrop').classList.add('show');
+  renderStopwatchModal(s, groupCode);
+}
+
+function closeStopwatchModal(){
+  stopStopwatchInterval();
+  closeModal();
+}
+
+function renderStopwatchModal(s, groupCode){
+  const box = document.getElementById('modalBox');
+  const isRunning = !!stopwatchInterval;
+  const displaySec = stopwatchElapsedSec !== null ? stopwatchElapsedSec.toFixed(1) : '0.0';
+  box.innerHTML = `
+    <h3>${escapeHtml(s.name)}</h3>
+    <div class="stopwatch-display" id="stopwatchDisplay">${displaySec}s</div>
+    <div class="modal-actions" style="justify-content:center;">
+      <button class="btn primary" id="stopwatchToggleBtn">${isRunning ? t('stopwatchStopBtn') : t('stopwatchStartBtn')}</button>
+    </div>
+    <div class="row-inline">
+      <input type="text" id="stopwatchWorkerIdInput" placeholder="${escapeAttr(t('videoWorkerIdPlaceholder'))}" value="${escapeAttr(lastWorkerId)}">
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="modalCloseBtn">${t('modalClose')}</button>
+      <button class="btn" id="stopwatchResetBtn">${t('stopwatchResetBtn')}</button>
+      <button class="btn primary" id="stopwatchSaveBtn" ${stopwatchElapsedSec===null || isRunning ? 'disabled' : ''}>${t('stopwatchSaveBtn')}</button>
+    </div>`;
+  document.getElementById('modalCloseBtn').onclick = closeStopwatchModal;
+  document.getElementById('stopwatchWorkerIdInput').addEventListener('input', (e)=>{ lastWorkerId = e.target.value; });
+  document.getElementById('stopwatchResetBtn').onclick = ()=>{
+    stopStopwatchInterval();
+    stopwatchStartedAt = null;
+    stopwatchElapsedSec = null;
+    renderStopwatchModal(s, groupCode);
+  };
+  document.getElementById('stopwatchToggleBtn').onclick = ()=>{
+    if(!stopwatchInterval){
+      stopwatchStartedAt = Date.now() - (stopwatchElapsedSec ? stopwatchElapsedSec*1000 : 0);
+      stopwatchInterval = setInterval(()=>{
+        stopwatchElapsedSec = (Date.now() - stopwatchStartedAt) / 1000;
+        const disp = document.getElementById('stopwatchDisplay');
+        if(disp) disp.textContent = stopwatchElapsedSec.toFixed(1) + 's';
+      }, 100);
+      renderStopwatchModal(s, groupCode);
+    } else {
+      stopStopwatchInterval();
+      renderStopwatchModal(s, groupCode);
+    }
+  };
+  document.getElementById('stopwatchSaveBtn').onclick = ()=>{
+    if(stopwatchElapsedSec === null) return;
+    const workerId = document.getElementById('stopwatchWorkerIdInput').value;
+    addTimeRecord(s, workerId, stopwatchElapsedSec.toFixed(1));
+    toast(t('stopwatchSavedOk'));
+    stopwatchStartedAt = null;
+    stopwatchElapsedSec = null;
+    renderStopwatchModal(s, groupCode);
+  };
 }
 
 document.addEventListener('click', (e)=>{
@@ -1817,6 +2153,7 @@ langToggleBtn.addEventListener('click', ()=>{
 
 document.getElementById('viewTabEditor').addEventListener('click', ()=>switchView('editor'));
 document.getElementById('viewTabOverview').addEventListener('click', ()=>switchView('overview'));
+document.getElementById('viewTabTimelog').addEventListener('click', ()=>switchView('timelog'));
 
 document.getElementById('overviewGrid').addEventListener('click', (e)=>{
   const block = e.target.closest('.ov-block');
@@ -1888,6 +2225,7 @@ window.__fbOnError = function(err){
 };
 
 document.getElementById('exportExcelBtn').addEventListener('click', exportGroupToExcel);
+document.getElementById('exportTimelogExcelBtn').addEventListener('click', exportTimelogToExcel);
 document.getElementById('saveTemplateBtn').addEventListener('click', saveCurrentAsTemplate);
 document.getElementById('deleteTemplateBtn').addEventListener('click', deleteTemplateSelected);
 document.getElementById('templateSelect').addEventListener('change', (e)=>{
@@ -1897,6 +2235,8 @@ document.getElementById('templateSelect').addEventListener('change', (e)=>{
 document.getElementById('categorySelect').addEventListener('change', (e)=> switchCategory(e.target.value));
 document.getElementById('overviewCategorySelect').addEventListener('change', (e)=> switchCategory(e.target.value));
 document.getElementById('groupSelect').addEventListener('change', (e)=> switchGroup(e.target.value));
+document.getElementById('timelogCategorySelect').addEventListener('change', (e)=> switchTimelogCategory(e.target.value));
+document.getElementById('timelogGroupSelect').addEventListener('change', (e)=> switchTimelogGroup(e.target.value));
 applyI18n();
 updateSidebarToggleLabel();
 updateLangToggleLabel();
