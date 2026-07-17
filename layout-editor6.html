@@ -921,13 +921,26 @@ function computeTimelogRows(g){
   recordedStations.forEach(s=>{
     const recs = [...s.timeRecords].sort((a,b)=>b.recordedAt - a.recordedAt);
     const distinctWorkers = new Set(recs.map(r=>r.workerId || '').filter(w=>w)).size || 1;
-    recs.forEach((r, idx)=>{
+
+    const computed = recs.map(r=>{
       const sec = (typeof r.durationSec === 'number' && !isNaN(r.durationSec)) ? r.durationSec : null;
       const sec120 = sec !== null ? sec * 1.2 : null;
       const hourly = sec120 !== null ? 3600 / sec120 : null;
       const daily = hourly !== null ? hourly * 10 : null;
-      const balance = (target !== null && daily) ? (target / daily * distinctWorkers) : null;
-      rows.push({ stationName: s.name, isFirstOfStation: idx===0, workerId: r.workerId || '', sec, sec120, hourly, daily, balance, dateStr: formatTimelogTimestamp(r.recordedAt) });
+      return { r, sec, sec120, hourly, daily };
+    });
+
+    const dailyValues = computed.map(c=>c.daily).filter(v=>typeof v === 'number' && !isNaN(v));
+    const avgDaily = dailyValues.length ? (dailyValues.reduce((a,b)=>a+b,0)/dailyValues.length) : null;
+    const stationBalance = (target !== null && avgDaily) ? (target / avgDaily * distinctWorkers) : null;
+
+    computed.forEach((c, idx)=>{
+      rows.push({
+        stationName: s.name, isFirstOfStation: idx===0, workerId: c.r.workerId || '',
+        sec: c.sec, sec120: c.sec120, hourly: c.hourly, daily: c.daily,
+        balance: idx===0 ? stationBalance : null,
+        dateStr: formatTimelogTimestamp(c.r.recordedAt)
+      });
     });
   });
   return rows;
