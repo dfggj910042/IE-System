@@ -129,7 +129,7 @@ textarea{
 }
 .chip:active{cursor:grabbing;}
 .chip.dragging-source{opacity:0.35;}
-.chip-station .chip-name{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.chip-station .chip-name{flex:1; white-space:normal; word-break:break-word; line-height:1.4;}
 .chip-type{font-size:10px; padding:2px 6px; border-radius:5px; font-weight:700; letter-spacing:.03em;}
 .chip-type.main{background:rgba(31,126,147,0.12); color:var(--line-accent);}
 .chip-type.offline{background:rgba(122,82,184,0.12); color:var(--off-accent);}
@@ -829,8 +829,9 @@ function renderStationPool(){
 function renderTemplateSelect(){
   const sel = document.getElementById('templateSelect');
   const prevValue = sel.value;
+  const sorted = [...state.templates].sort((a,b)=>a.name.localeCompare(b.name, 'vi'));
   sel.innerHTML = `<option value="">${t('templateSelectPlaceholder')}</option>` +
-    state.templates.map(tpl=>`<option value="${tpl.id}">${escapeHtml(tpl.name)} (${tpl.stations.length})</option>`).join('');
+    sorted.map(tpl=>`<option value="${tpl.id}">${escapeHtml(tpl.name)} (${tpl.stations.length})</option>`).join('');
   if(state.templates.find(tpl=>tpl.id===prevValue)) sel.value = prevValue;
   document.getElementById('templateDeleteRow').style.display = sel.value ? '' : 'none';
 }
@@ -857,10 +858,7 @@ function saveCurrentAsTemplate(){
   scheduleSave();
 }
 
-function applyTemplate(){
-  const sel = document.getElementById('templateSelect');
-  const tpl = state.templates.find(t2=>t2.id===sel.value);
-  if(!tpl){ toast(t('toastTemplateNeedSelect')); return; }
+function applyTemplateObj(tpl, onDone){
   const g = activeGroup();
   confirmModal(t('confirmApplyTemplateMessage', {code:g.code}), ()=>{
     g.style = tpl.name;
@@ -872,8 +870,15 @@ function applyTemplate(){
     scheduleSave();
     closeModal();
     toast(t('toastTemplateApplied', {name:tpl.name}));
-    sel.value = '';
-  }, ()=>{ sel.value = ''; });
+    if(onDone) onDone(true);
+  }, ()=>{ if(onDone) onDone(false); });
+}
+
+function applyTemplate(){
+  const sel = document.getElementById('templateSelect');
+  const tpl = state.templates.find(t2=>t2.id===sel.value);
+  if(!tpl){ toast(t('toastTemplateNeedSelect')); return; }
+  applyTemplateObj(tpl, ()=>{ sel.value = ''; });
 }
 
 function deleteTemplateSelected(){
@@ -894,7 +899,7 @@ function renderCanvasHead(){
   const g = activeGroup();
   document.getElementById('headGroupCode').textContent = g.code;
   const styleInput = document.getElementById('styleMainInput');
-  const names = state.templates.map(tpl=>tpl.name);
+  const names = state.templates.map(tpl=>tpl.name).sort((a,b)=>a.localeCompare(b, 'vi'));
   if(g.style && !names.includes(g.style)) names.unshift(g.style);
   styleInput.innerHTML = `<option value="">${t('unsetStyle')}</option>` +
     names.map(name=>`<option value="${escapeAttr(name)}" ${name===g.style?'selected':''}>${escapeHtml(name)}</option>`).join('');
@@ -1143,6 +1148,18 @@ function switchView(view){
   if(view==='overview') renderOverviewView();
 }
 
+function stationSortKey(s){
+  if(s.no !== null && s.no !== undefined && !isNaN(s.no)) return s.no;
+  const m = s.name.match(/^\s*(\d+)/);
+  if(m) return parseInt(m[1], 10);
+  return Infinity;
+}
+function naturalStationSort(a, b){
+  const ka = stationSortKey(a), kb = stationSortKey(b);
+  if(ka !== kb) return ka - kb;
+  return a.name.localeCompare(b.name, 'vi');
+}
+
 function parseStations(){
   const g = activeGroup();
   const ta = document.getElementById('stationInput');
@@ -1165,16 +1182,22 @@ function parseStations(){
         const name = (parts[0]||'').trim();
         const typeRaw = (parts[1]||'').trim();
         if(!name) return;
-        g.stations.push({id:genId(), name, type: (typeRaw.includes('外') || /ngoai|ngoài/i.test(typeRaw)) ? 'offline' : 'main', machine:'', no:null, recorded:false});
+        const leadingNum = (name.match(/^\s*(\d+)/)||[])[1];
+        g.stations.push({id:genId(), name, type: (typeRaw.includes('外') || /ngoai|ngoài/i.test(typeRaw)) ? 'offline' : 'main', machine:'', no: leadingNum ? parseInt(leadingNum,10) : null, recorded:false});
         added++;
       }
     } else {
       line.split(/[,、;]/).forEach(part=>{
         const name = part.trim();
-        if(name){ g.stations.push({id:genId(), name, type:'main', machine:'', no:null, recorded:false}); added++; }
+        if(name){
+          const leadingNum = (name.match(/^\s*(\d+)/)||[])[1];
+          g.stations.push({id:genId(), name, type:'main', machine:'', no: leadingNum ? parseInt(leadingNum,10) : null, recorded:false});
+          added++;
+        }
       });
     }
   });
+  g.stations.sort(naturalStationSort);
   ta.value = '';
   renderStationPool();
   renderFloor();
@@ -1548,9 +1571,21 @@ document.addEventListener('click', (e)=>{
 
 document.addEventListener('change', (e)=>{
   if(e.target.id === 'styleMainInput'){
-    activeGroup().style = e.target.value;
-    renderTabs();
-    scheduleSave();
+    const name = e.target.value;
+    if(!name){
+      activeGroup().style = '';
+      renderTabs();
+      scheduleSave();
+      return;
+    }
+    const tpl = state.templates.find(t2=>t2.name===name);
+    if(tpl){
+      applyTemplateObj(tpl, (applied)=>{ if(!applied) renderCanvasHead(); });
+    } else {
+      activeGroup().style = name;
+      renderTabs();
+      scheduleSave();
+    }
     return;
   }
   if(e.target.classList.contains('slot-select')){
